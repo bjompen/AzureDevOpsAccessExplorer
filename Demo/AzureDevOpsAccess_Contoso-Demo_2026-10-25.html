@@ -1,0 +1,1225 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Azure DevOps Access Explorer</title>
+<style>
+:root{color-scheme:light;--accent:#0f6cbd;--accent-bg:#e6f0fb;--border:#d6d9de;--muted:#616b78;--bg:#f5f6f8;--hl:#fff4ce;--text:#1f2328;--surface:#fff;--surface2:#f7f8fa;--hover:#f0f2f5;--line:#eceef1;--ok:#107c10;--okbg:#dff6dd;--deny:#b42318;--denybg:#fde8e7;--unknown:#8a5a00;--unknownbg:#fff4ce;--shadow:rgba(0,0,0,.12)}
+:root[data-theme=dark]{color-scheme:dark;--accent:#4ea3f0;--accent-bg:#1d3550;--border:#3a4049;--muted:#9aa4b1;--bg:#16191d;--text:#e3e6ea;--surface:#1f2328;--surface2:#252a31;--hover:#2c323a;--line:#2f353d;--ok:#7fd47f;--okbg:#1d3b1f;--deny:#ff938b;--denybg:#47211e;--unknown:#f5cc62;--unknownbg:#433814;--shadow:rgba(0,0,0,.5)}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--text);background:var(--bg);display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap}h1{font-size:18px;margin:0}header .spacer{flex:1}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--line);color:var(--muted)}.chip.error{background:var(--denybg);color:var(--deny)}
+button,input,select,textarea{font:inherit;color:var(--text)}button,select,input,textarea{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:5px 8px}button{cursor:pointer}button:hover{border-color:var(--accent)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.theme{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px}.theme input{accent-color:var(--accent)}nav{display:flex;gap:2px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}nav button{border:0;background:none;border-radius:0;padding:10px 16px;color:var(--muted);border-bottom:3px solid transparent}nav button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:600}
+main{flex:1;min-height:0}.tab{display:none;height:100%}.tab.active{display:grid;grid-template-columns:minmax(0,1fr) 8px minmax(300px,min(var(--detail-width,440px),70%));grid-template-rows:auto minmax(0,1fr)}.toolbar{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 16px;background:var(--surface);border-bottom:1px solid var(--border)}.toolbar input[type=search]{width:min(340px,45vw)}.left{min-width:0;padding:12px 16px;display:flex;flex-direction:column;gap:8px}.details{min-width:0;overflow:auto;padding:12px 16px;background:var(--surface2);display:flex;flex-direction:column;gap:10px}.divider{cursor:col-resize;touch-action:none;background:var(--border)}.divider:hover{background:var(--accent)}.tree{flex:1;min-height:0;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px}.tree ul{list-style:none;margin:0;padding-left:18px}.tree>ul{padding:0}.tree li.closed>ul{display:none}.tree .row{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:3px 6px;border-radius:4px;border:1px solid transparent;cursor:pointer}.tree .row:hover{background:var(--hover)}.tree .row.selected{border-color:var(--accent)}.tree .row.hit{background:var(--hl);color:var(--text)}.tree .row.dim{opacity:.35}.tree .row.denied,.tree .row.uncertain{opacity:1;border-color:var(--deny)}.tree .row.uncertain{border-color:var(--unknown)}.tree .row.unknown-hit{opacity:1;background:var(--unknownbg);border-color:var(--unknown)}.tree .row.search{outline:2px solid var(--accent);outline-offset:-2px}.caret{color:var(--muted);width:12px;text-align:center}.kind{font-size:11px;color:var(--muted)}.desc-notice{display:none;background:var(--unknown);color:#fff;border-radius:50%;width:17px;height:17px;align-items:center;justify-content:center;font-weight:700}.tree li.closed>.row.has-descendant .desc-notice{display:inline-flex}.empty{padding:10px;color:var(--muted);font-style:italic}.card{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:10px 12px}.card h2,.card h3{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 10px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0;overflow-wrap:anywhere}.state{font-weight:700}.Allowed{color:var(--ok)}.Denied{color:var(--deny)}.Unknown{color:var(--unknown)}.Not-set{color:var(--muted)}.evidence{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.evidence:first-child{border:0;margin:0;padding:0}.small{font-size:12px;color:var(--muted)}.links button{color:var(--accent);border:0;background:none;padding:0;text-decoration:underline}.table-wrap{overflow:auto;max-height:100%;border:1px solid var(--border);border-radius:5px;background:var(--surface)}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:6px 8px}th{position:sticky;top:0;background:var(--surface2);white-space:nowrap}th[data-sort]{cursor:pointer}th[data-sort]:hover{color:var(--accent)}.notice{padding:8px;border-left:3px solid var(--unknown);background:var(--unknownbg);color:var(--text);border-radius:3px}.status{color:var(--muted);font-size:12px}.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.controls label{display:flex;gap:4px;align-items:center}.controls input[type=checkbox]{accent-color:var(--accent)}.link-button{color:var(--accent);border:0;background:none;padding:0;text-decoration:underline}
+.Limited{color:var(--unknown)}
+:root {
+  --hl-border: #e8b400; --surface-2: #f7f8fa; --about: #8aa3bb; --about-border: #b8c4d0; --notice: #7c3aed;
+  --ok-bg: #dff6dd; --eligible-bg: #ede3fb; --eligible: #6b2fbf; --active-bg: #fde7d9; --active: #b6480f;
+}
+:root[data-theme="dark"] {
+  --hl: #4a3d0f; --hl-border: #d4a300; --surface-2: #252a31; --about: #7d8fa3; --about-border: #56616e; --notice: #a26bff;
+  --ok-bg: #1d3b1f; --eligible-bg: #33264d; --eligible: #c4a3ff; --active-bg: #47291a; --active: #f5a26e;
+}
+:root[data-palette="bright"] { color-scheme: light; }
+:root[data-palette="bright"] body { transform: scaleX(-1); }
+header { gap: 16px; }
+.about-btn { width: 16px; height: 16px; margin-left: -10px; border: 1px solid var(--about-border); border-radius: 50%; background: none; color: var(--about); font: 600 10px/14px "Segoe UI", sans-serif; cursor: pointer; padding: 0; opacity: .6; align-self: center; }
+.about-btn:hover { opacity: 1; color: var(--accent); border-color: var(--accent); }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+a.chip { text-decoration: none; }
+a.chip:hover { text-decoration: underline; }
+a.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.report-created { margin-left: auto; font-size: 12px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+.theme-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
+.theme-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.theme-switch .track { position: relative; width: 32px; height: 18px; border-radius: 9px; background: var(--border); transition: background .15s; }
+.theme-switch .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.theme-switch input:checked + .track { background: var(--accent); }
+.theme-switch input:checked + .track::after { transform: translateX(14px); }
+.theme-switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.small { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--border); background: var(--surface); border-radius: 4px; cursor: pointer; }
+.help-bar { display: flex; grid-column: 1 / -1; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.help-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; cursor: pointer; font: inherit; color: var(--accent); }
+.help-btn:hover { text-decoration: underline; }
+.help-btn .q { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+.controls { gap: 16px; margin-bottom: 10px; }
+.controls label { cursor: pointer; user-select: none; }
+.resource-search { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; width: 280px; max-width: 100%; }
+.combo { position: relative; width: 460px; max-width: 100%; }
+.combo input { width: 100%; padding: 6px 28px 6px 8px; border: 1px solid var(--border); border-radius: 4px; font: inherit; }
+.combo .clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; }
+.combo .list { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; max-height: 340px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 12px var(--shadow); display: none; }
+.combo.open .list { display: block; }
+.combo .opt { padding: 5px 8px; cursor: pointer; }
+.combo .opt small { display: block; color: var(--muted); }
+.combo .opt.active, .combo .opt:hover { background: var(--accent-bg); }
+.combo .more { padding: 5px 8px; color: var(--muted); font-style: italic; }
+.details { background: var(--surface-2); gap: 12px; }
+.left { gap: 0; }
+#user-card { font-size: 13px; }
+hr.sep { border: 0; border-top: 1px solid var(--border); margin: 12px 0; width: 100%; }
+.status.warning { color: var(--active); font-weight: 600; }
+button.small { color: var(--text); }
+.tree { padding: 6px 0; }
+.tree > ul { padding-left: 6px; }
+.tree .row { padding: 2px 6px; margin: 1px 4px 1px 0; }
+.tree .row.hit { background: var(--hl); border-color: var(--hl-border); font-weight: 600; }
+.tree .row.configured { background: var(--accent-bg); border-color: var(--accent); border-style: dashed; }
+.tree .row.denied { background: var(--denybg); border-color: var(--deny); }
+.tree .row.dim { opacity: 1; }
+.tree.filtering .row.dim { opacity: .35; }
+.tree.filtering .row.dim.search { opacity: 1; }
+.caret { width: 14px; flex-shrink: 0; transition: transform .1s; }
+.caret.leaf { visibility: hidden; }
+.tree li.closed > .row .caret { transform: rotate(-90deg); }
+.desc-notice { background: var(--notice); width: 18px; height: 18px; font-size: 13px; flex-shrink: 0; }
+.tree.filtering li.closed > .row.has-descendant { opacity: 1; }
+.divider:focus-visible { background: var(--accent); outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
+.tab.single.active { display: flex; flex-direction: column; overflow: auto; }
+.single .left { flex: 1; }
+.single .help-bar { flex-shrink: 0; }
+.principal-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.principal-controls > div { width: min(320px,100%); }
+.principal-controls .combo { width: 100%; }
+.principal-controls label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.principal-controls input.resource-search { width: 240px; }
+#pane-groups .left { flex: none; gap: 10px; }
+#pane-groups .principal-controls { margin-bottom: 0; }
+[data-principal] { cursor: pointer; }
+[data-principal].has-note { background: var(--hl); color: var(--text); text-decoration: underline dotted var(--accent); text-underline-offset: 3px; border-radius: 3px; }
+[data-principal].has-note::after { content: ' ✎'; color: var(--accent); font-size: 11px; }
+#note-dialog { position: fixed; inset: auto 20px 20px auto; margin: 0; width: min(420px,calc(100vw - 24px)); max-height: 70vh; overflow: auto; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0; box-shadow: 0 8px 32px var(--shadow); }
+#note-dialog::backdrop { background: transparent; }
+#note-dialog textarea { min-height: 90px; }
+@media(max-width:760px) { .principal-controls > div { width: 100%; } .principal-controls label { flex-wrap: wrap; max-width: 100%; } }
+.dialog-head button[data-close] { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); }
+dialog.help { width: min(720px,92vw); }
+dialog.help::backdrop { background: rgba(0,0,0,.35); }
+dialog.help .dialog-head { position: sticky; top: 0; background: var(--surface); }
+dialog.help .dialog-body { padding: 4px 16px 16px; }
+@media(max-width:760px) {
+  .tab.active { grid-template-rows: auto minmax(380px,1fr) minmax(180px,1fr); overflow: auto; }
+  .controls { gap: 8px; }
+  .controls label { max-width: 100%; flex-wrap: wrap; }
+  .combo { width: 100%; }
+  .tree { min-height: 160px; }
+}
+dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);border-radius:8px;padding:0;background:var(--surface);box-shadow:0 8px 32px var(--shadow)}dialog::backdrop{background:#0008}.dialog-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:17px}.dialog-body{padding:12px 16px}.dialog-body textarea{width:100%;min-height:140px}.dialog-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.note-mark{color:var(--accent);font-size:11px}.warning{color:var(--deny)}@media(max-width:760px){.tab.active{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(180px,1fr) minmax(280px,45vh)}.divider{display:none}.details{border-top:1px solid var(--border)}nav{overflow:auto}nav button{white-space:nowrap;padding:9px 10px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Azure DevOps Access Explorer</h1>
+  <button type="button" class="about-btn" id="about-open" title="About" aria-label="About">!</button>
+  <div id="report-chips" class="chips"></div>
+  <div id="created" class="report-created"></div>
+  <button id="save-report" class="small" type="button">💾 Save report as…</button><button id="notes-open" class="small" type="button">Notes</button>
+  <span id="storage-warning" class="status warning" role="status" hidden></span>
+  <label class="theme-switch" title="Toggle colour mode"><input id="theme-toggle" type="checkbox"><span class="track"></span><span id="theme-label">🌙 dark mode</span></label>
+</header>
+<nav role="tablist" aria-label="Access report views">
+  <button role="tab" id="tab-user" aria-controls="pane-user" aria-selected="true">Per user access</button>
+  <button role="tab" id="tab-resource" aria-controls="pane-resource" aria-selected="false">Per resource access</button>
+  <button role="tab" id="tab-details" aria-controls="pane-details" aria-selected="false">Per user details</button>
+  <button role="tab" id="tab-groups" aria-controls="pane-groups" aria-selected="false">Teams and groups</button>
+</nav>
+<main>
+  <section id="pane-user" class="tab active" role="tabpanel" aria-labelledby="tab-user">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="user"><span class="q">?</span>Help</button></div>
+    <div class="left"><div class="principal-controls"><div id="user-combo"></div><label>Find resource <input id="user-search" class="resource-search" type="search" placeholder="Type at least 4 characters" autocomplete="off"></label></div><div class="controls"><label><input id="user-inherited" type="checkbox" checked> Include inherited</label><label><input id="user-services" type="checkbox"> Include service accounts</label><button class="small" data-expand="user">Expand all</button><button class="small" data-collapse="user">Collapse all</button></div><div id="user-tree" class="tree" role="tree"></div></div><div class="divider" data-resize></div>
+    <aside class="details"><section class="card"><h2>User</h2><div id="user-card" class="empty">Select a user.</div></section><section class="card"><h2>Access</h2><div id="user-access" class="empty">Select a resource.</div></section></aside>
+  </section>
+  <section id="pane-resource" class="tab" role="tabpanel" aria-labelledby="tab-resource">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="resource"><span class="q">?</span>Help</button></div>
+    <div class="left"><div class="controls"><label>Find resource <input id="resource-search" class="resource-search" type="search" placeholder="Type at least 4 characters" autocomplete="off"></label></div><div class="controls"><label><input id="resource-inherited" type="checkbox" checked> Include inherited</label><label><input id="resource-services" type="checkbox"> Include service accounts</label><button class="small" data-expand="resource">Expand all</button><button class="small" data-collapse="resource">Collapse all</button></div><div id="resource-tree" class="tree" role="tree"></div></div><div class="divider" data-resize></div>
+    <aside class="details"><section class="card"><h2>Resource</h2><div id="resource-card" class="empty">Select a resource.</div></section><section class="card"><h2>Access</h2><div id="resource-access" class="empty">Select a resource.</div></section></aside>
+  </section>
+  <section id="pane-details" class="tab single" role="tabpanel" aria-labelledby="tab-details">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="details"><span class="q">?</span>Help</button></div>
+    <div class="left"><div id="details-combo"></div><div class="controls"><label><input id="details-services" type="checkbox"> Include service accounts</label></div><hr class="sep"><div class="card"><h2>User identity and license</h2><div id="details-card" class="empty">Select a user.</div></div><section class="card"><h2><button type="button" class="link-button" id="memberships-toggle" aria-expanded="false" aria-controls="details-memberships">▸ Group and team memberships (0) — Expand to see contents</button></h2><div id="details-memberships" hidden><label>Filter memberships <input id="memberships-filter" class="resource-search" type="search" placeholder="Filter memberships"></label><div id="memberships-results" class="empty">Select a user.</div></div></section><section class="card"><h2><button type="button" class="link-button" id="scopes-toggle" aria-expanded="false" aria-controls="details-table">▸ Scopes and configured assignments (0) — Expand to see contents</button></h2><div id="details-table" hidden><label>Filter configured assignments <input id="details-filter" class="resource-search" type="search" placeholder="Filter configured assignments"></label><div id="scopes-results" class="table-wrap"></div></div></section></div>
+  </section>
+  <section id="pane-groups" class="tab single" role="tabpanel" aria-labelledby="tab-groups">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="groups"><span class="q">?</span>Help</button></div>
+    <div class="left"><div class="principal-controls"><div id="group-combo"></div><label>Filter members <input id="group-filter" class="resource-search" type="search" placeholder="Filter members"></label></div><section class="card"><h2>Team or group</h2><div id="group-card" class="empty">Select a team or group.</div></section><section class="card"><h2>Direct members and nested paths</h2><div id="group-members" class="empty">Select a team or group.</div></section></div>
+  </section>
+</main>
+<dialog id="help-dialog"><div class="dialog-head"><h2 id="help-title">Help</h2><button data-close="help-dialog">Close</button></div><div id="help-body" class="dialog-body"></div></dialog>
+<div id="note-dialog" popover="auto" role="dialog" aria-labelledby="note-title"><div class="dialog-head"><h2 id="note-title">Principal note</h2><button data-close="note-dialog">Close</button></div><div class="dialog-body"><p id="note-target" class="small"></p><label for="note-text">Note for this user or group</label><textarea id="note-text" maxlength="8000" required></textarea><div class="dialog-actions"><button id="note-save">Save</button><button id="note-delete">Delete</button><button data-close="note-dialog">Cancel</button></div><div id="note-status" role="status" class="status"></div></div></div>
+<dialog id="notes-dialog"><div class="dialog-head"><h2>Notes</h2><button data-close="notes-dialog">Close</button></div><div class="dialog-body"><p id="notes-warning" class="status"></p><div class="dialog-actions"><button id="notes-export">Export notes</button><button id="notes-import">Import notes</button><button id="notes-clear">Clear all</button><input id="notes-file" type="file" accept="application/json,.json" hidden></div><input id="notes-filter" type="search" placeholder="Search notes"><div id="notes-list"></div></div></dialog>
+<dialog id="notes-review"><div class="dialog-head"><h2>Review imported notes</h2><button data-close="notes-review">Cancel</button></div><div class="dialog-body"><p>New notes will be added. Select conflicts to replace the existing version.</p><div id="notes-conflicts"></div><div class="dialog-actions"><button id="notes-apply-import">Apply import</button><button data-close="notes-review">Cancel</button></div></div></dialog>
+<script id="access-model">
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.AccessExplorerModel = api;
+})(typeof globalThis === 'object' ? globalThis : this, function () {
+  'use strict';
+
+  function indexSnapshot(snapshot) {
+    if (!snapshot || snapshot.schemaVersion !== 2 || snapshot.metadata?.scope !== 'organization-project' ||
+        !snapshot.metadata?.organization?.name ||
+        !Array.isArray(snapshot.resources) ||
+        snapshot.resources.some(resource => !['organization', 'project'].includes(resource.kind))) {
+      throw new Error('Unsupported or invalid Azure DevOps access snapshot schema.');
+    }
+    const resources = new Map((snapshot.resources || []).map(resource => [resource.id, resource]));
+    for (const project of snapshot.resources.filter(resource => resource.kind === 'project')) {
+      for (const [service, name] of [['boards', 'Boards'], ['repos', 'Repos'], ['pipelines', 'Pipelines'], ['test-plans', 'Test Plans'], ['artifacts', 'Artifacts']]) {
+        const id = `${project.id}:${service}`;
+        resources.set(id, { id, name, kind: 'service', service, parentId: project.id, projectId: project.id });
+      }
+    }
+    const principals = new Map((snapshot.principals || []).map(principal => [principal.descriptor, principal]));
+    const identityAliases = new Map();
+    const ambiguousAliases = new Set();
+    for (const descriptor of principals.keys()) {
+      const match = /^(vssgp|aadgp|svc)\.([A-Za-z0-9_-]+)$/.exec(descriptor);
+      if (!match || match[2].length % 4 === 1) continue;
+      const encoded = match[2].replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '='));
+      if (match[1] !== 'svc' && !/^S-1-(?:\d+-)*\d+$/.test(decoded)) continue;
+      const alias = `${match[1] === 'svc' ? 'Microsoft.TeamFoundation.ServiceIdentity' : 'Microsoft.TeamFoundation.Identity'};${decoded}`;
+      if (ambiguousAliases.has(alias)) continue;
+      if (identityAliases.has(alias) && identityAliases.get(alias) !== descriptor) {
+        identityAliases.delete(alias);
+        ambiguousAliases.add(alias);
+      } else identityAliases.set(alias, descriptor);
+    }
+    const assignments = (snapshot.assignments || []).map(item => item.kind === 'acl' &&
+      !principals.has(item.principalDescriptor) && identityAliases.has(item.principalDescriptor) ?
+      { ...item, principalDescriptor: identityAliases.get(item.principalDescriptor) } : item);
+    const aclIdentityCounts = { resolved: 0, unresolved: 0, aliased: 0 };
+    assignments.forEach((item, position) => {
+      if (item.kind !== 'acl') return;
+      aclIdentityCounts[principals.has(item.principalDescriptor) ? 'resolved' : 'unresolved']++;
+      if (item.principalDescriptor !== snapshot.assignments[position].principalDescriptor) aclIdentityCounts.aliased++;
+    });
+    const namespaces = new Map((snapshot.securityNamespaces || []).map(namespace => [namespace.id, namespace]));
+    const children = new Map();
+    for (const resource of resources.values()) {
+      if (!resource.parentId) continue;
+      if (!children.has(resource.parentId)) children.set(resource.parentId, []);
+      children.get(resource.parentId).push(resource);
+    }
+    for (const items of children.values()) {
+      if (items[0]?.kind !== 'service') items.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    const groupsByMember = new Map();
+    for (const edge of snapshot.memberships || []) {
+      if (!groupsByMember.has(edge.memberDescriptor)) groupsByMember.set(edge.memberDescriptor, []);
+      groupsByMember.get(edge.memberDescriptor).push(edge.containerDescriptor);
+    }
+    return { snapshot, resources, principals, namespaces, children, groupsByMember, assignments, identityAliases, aclIdentityCounts };
+  }
+
+  function membershipPaths(index, memberDescriptor, maxPaths = 500) {
+    const paths = [];
+    const walk = (descriptor, chain, seen) => {
+      if (paths.length >= maxPaths) return;
+      for (const parent of index.groupsByMember.get(descriptor) || []) {
+        if (seen.has(parent)) continue;
+        const next = [...chain, parent];
+        paths.push(next);
+        walk(parent, next, new Set([...seen, parent]));
+      }
+    };
+    walk(memberDescriptor, [], new Set([memberDescriptor]));
+    return paths;
+  }
+
+  function resourceAssignments(index, resourceId, includeInherited = true) {
+    const resource = index.resources.get(resourceId);
+    if (resource?.kind === 'service' && includeInherited) return resourceAssignments(index, resource.parentId, true);
+    const bindings = index.snapshot.securityBindings || [];
+    const direct = bindings.filter(binding => binding.resourceId === resourceId);
+    const bindingById = new Map(bindings.map(binding => [binding.id, binding]));
+    const scopeIds = new Set(direct.map(binding => binding.id));
+    const inherited = new Set();
+    const walk = binding => {
+      if (!includeInherited || binding.inheritPermissions !== true || !binding.parentBindingId || inherited.has(binding.parentBindingId)) return;
+      const parent = bindingById.get(binding.parentBindingId);
+      if (!parent) return;
+      inherited.add(parent.id);
+      scopeIds.add(parent.id);
+      walk(parent);
+    };
+    direct.forEach(walk);
+    return index.assignments
+      .filter(item => item.resourceId === resourceId || (item.bindingId && scopeIds.has(item.bindingId)))
+      .map(item => ({
+        ...item,
+        isInherited: Boolean(item.isInherited || (item.bindingId && inherited.has(item.bindingId)))
+      }))
+      .filter(item => includeInherited || !item.isInherited && item.resourceId === resourceId);
+  }
+
+  function matchingAssignments(index, resourceId, userDescriptor, includeInherited = true) {
+    const assignments = resourceAssignments(index, resourceId, includeInherited);
+    const userPaths = membershipPaths(index, userDescriptor);
+    const groupPaths = new Map();
+    for (const path of userPaths) {
+      const groupDescriptor = path[path.length - 1];
+      if (!groupPaths.has(groupDescriptor)) groupPaths.set(groupDescriptor, []);
+      groupPaths.get(groupDescriptor).push(path);
+    }
+    return assignments.flatMap(item => {
+      if (item.principalDescriptor === userDescriptor) {
+        const principal = index.principals.get(userDescriptor);
+        const grantType = item.kind === 'project-entitlement' ?
+          item.inherited === 'inherited' ? 'Via group (project entitlement)' :
+            item.inherited === 'notInherited' ? 'Direct user' : 'Project entitlement (source unspecified)' :
+          principal?.kind === 'group' ? principal.isTeam ? 'Team' : 'Group' : 'Direct user';
+        return [{ ...item, grantPath: [userDescriptor], grantType }];
+      }
+      const paths = groupPaths.get(item.principalDescriptor);
+      if (!paths) return [];
+      const principal = index.principals.get(item.principalDescriptor);
+      const via = principal?.isTeam ? 'Team' : 'Group';
+      return paths.map(path => ({ ...item, grantPath: [userDescriptor, ...path], grantType: `Via ${via}` }));
+    });
+  }
+
+  function decodeAcl(index, assignment) {
+    const namespace = index.namespaces.get(assignment.namespaceId);
+    const actions = namespace?.actions || [];
+    const knownMask = actions.reduce((mask, action) => mask | BigInt(action.bit || 0), 0n);
+    const allow = BigInt(assignment.allow || 0);
+    const deny = BigInt(assignment.deny || 0);
+    const unknown = (allow | deny) & ~knownMask;
+    const decoded = actions.map(action => {
+      const bit = BigInt(action.bit || 0);
+      if (!bit) return null;
+      const allowed = (allow & bit) !== 0n;
+      const denied = (deny & bit) !== 0n;
+      if (!allowed && !denied) return null;
+      return {
+        name: action.displayName || action.name,
+        key: action.name,
+        allow: allowed,
+        deny: denied,
+        outcome: denied ? 'Denied' : 'Allowed'
+      };
+    }).filter(Boolean);
+    return {
+      actions: decoded,
+      unknownBits: unknown.toString(),
+      outcome: decoded.some(action => action.outcome === 'Allowed') ? 'Allowed' :
+        decoded.some(action => action.outcome === 'Denied') ? 'Denied' :
+          unknown !== 0n ? 'Unknown' : 'Not set'
+    };
+  }
+
+  function licenseAccess(user, service, visibility) {
+    const level = user?.accessLevel;
+    const status = String(level?.status || '').toLowerCase();
+    const label = level?.licenseDisplayName || 'Unknown license';
+    if (['disabled', 'deleted', 'pendingdisabled'].includes(status)) {
+      return { state: 'Denied', label, reason: `Account ${level.status}` };
+    }
+    if (!['active', 'pending'].includes(status)) {
+      return { state: 'Unknown', label, reason: status === 'expired' ? 'Expired license; grace-period access is not assumed' : 'License status is not known' };
+    }
+    const source = String(level.licensingSource || '').toLowerCase();
+    if (!['account', 'msdn', 'profile', 'auto', 'trial'].includes(source)) {
+      return { state: 'Unknown', label, reason: 'License source is not known' };
+    }
+    const subscription = String(level.msdnLicenseType || '').toLowerCase();
+    if (source === 'msdn' && subscription === 'eligible' && status === 'pending') {
+      return { state: 'Unknown', label, reason: level.statusMessage || 'Visual Studio Subscriber pending validation at sign-in' };
+    }
+    const account = String(level.accountLicenseType || '').toLowerCase();
+    let tier;
+    if (['enterprise', 'testprofessional', 'platforms'].includes(subscription)) tier = 'premium';
+    else if (subscription === 'professional') tier = 'basic';
+    else if (source === 'msdn' && !['', 'none'].includes(subscription)) tier = 'unknown';
+    else tier = ({ express: 'basic', advanced: 'premium', stakeholder: 'stakeholder' })[account];
+    if (!tier || tier === 'unknown') return { state: 'Unknown', label, reason: 'License type has not been resolved' };
+    const result = { state: 'Allowed', label, reason: status === 'pending' ? 'Configured access; invitation pending' : 'Licensed access' };
+    if (!service) return result;
+    if (tier === 'stakeholder') {
+      if (service === 'test-plans') return { ...result, state: 'Denied', reason: 'Stakeholder does not include the Test Plans portal' };
+      if (service === 'repos') {
+        if (!['public', 'private'].includes(visibility)) return { ...result, state: 'Unknown', reason: 'Project visibility is needed for Stakeholder Repos access' };
+        if (visibility === 'private') return { ...result, state: 'Denied', reason: 'Stakeholder does not include private Repos' };
+      }
+      if (service === 'boards') {
+        if (!['public', 'private'].includes(visibility)) return { ...result, state: 'Unknown', reason: 'Project visibility is needed for Stakeholder Boards access' };
+        if (visibility === 'private') return { ...result, state: 'Limited', reason: 'Stakeholder: limited Boards features' };
+      }
+      if (service === 'pipelines') return { ...result, state: 'Limited', reason: 'Stakeholder: viewing and approvals; authoring is not assumed' };
+    }
+    if (tier === 'basic' && service === 'test-plans') {
+      return { ...result, state: 'Limited', reason: 'Basic: test execution and results; plan management requires Basic + Test Plans' };
+    }
+    return result;
+  }
+
+  function configuredAccess(index, descriptor, resourceId, includeInherited = true) {
+    const resource = index.resources.get(resourceId);
+    const scope = resource?.kind === 'service' ? index.resources.get(resource.parentId) : resource;
+    if (!scope) return { state: 'Unknown', assignments: [], reason: 'Scope is not known' };
+    const assignments = matchingAssignments(index, scope.id, descriptor);
+    const namespaceName = scope.kind === 'organization' ? 'Collection' : 'Project';
+    const read = assignments.filter(item => item.kind === 'acl' && index.namespaces.get(item.namespaceId)?.name === namespaceName)
+      .flatMap(item => decodeAcl(index, item).actions.filter(action => action.key === 'GENERIC_READ')
+        .map(action => ({ ...item, outcome: action.outcome })));
+    const nearest = read.some(item => !item.isInherited) ? read.filter(item => !item.isInherited) : read;
+    const deny = nearest.some(item => item.outcome === 'Denied');
+    const allow = nearest.some(item => item.outcome === 'Allowed');
+    const entitlement = assignments.filter(item => scope.kind === 'organization' ?
+      item.kind === 'organization-directory' && index.principals.get(item.principalDescriptor)?.kind === 'user' :
+      item.kind === 'project-entitlement');
+    let state = deny ? 'Denied' : allow || entitlement.length ? 'Allowed' : 'Unknown';
+    let visibleAssignments = [...read, ...entitlement];
+    if (!includeInherited) {
+      const direct = matchingAssignments(index, resourceId, descriptor, false);
+      const exact = item => !item.isInherited && item.resourceId === resourceId && direct.some(candidate => candidate.principalDescriptor === item.principalDescriptor &&
+        candidate.bindingId === item.bindingId && candidate.resourceId === item.resourceId && candidate.kind === item.kind);
+      visibleAssignments = visibleAssignments.filter(exact);
+      if (state !== 'Denied' && !visibleAssignments.some(item => item.outcome === 'Allowed' ||
+          item.kind === 'organization-directory' || item.kind === 'project-entitlement')) state = 'Unknown';
+    }
+    return {
+      state,
+      assignments: visibleAssignments,
+      reason: deny ? 'View access denied' : state === 'Allowed' ? 'Configured scope access' :
+        includeInherited ? 'No configured view access was returned' : 'No direct view access was returned at this level'
+    };
+  }
+
+  function userResourceAccess(index, descriptor, resourceId, includeInherited = true) {
+    const resource = index.resources.get(resourceId);
+    const access = configuredAccess(index, descriptor, resourceId, includeInherited);
+    const project = resource?.kind === 'service' ? index.resources.get(resource.parentId) : resource;
+    const license = licenseAccess(index.principals.get(descriptor), resource?.service, project?.visibility);
+    const licenseUnverified = license.state === 'Unknown';
+    const state = access.state === 'Denied' || license.state === 'Denied' ? 'Denied' :
+      access.state === 'Unknown' ? 'Unknown' : licenseUnverified ? 'Allowed' : license.state;
+    const licenseReason = index.principals.get(descriptor)?.accessLevel?.statusMessage || license.reason;
+    return { state, assignments: access.assignments, license, licenseUnverified,
+      reason: access.state !== 'Allowed' ? access.reason : licenseUnverified ?
+        `Configured access; license unverified — ${licenseReason}` : license.reason };
+  }
+
+  function collectionAdministratorPaths(index, descriptor) {
+    const organization = index.snapshot.metadata.organization.name;
+    const expectedName = `[${organization}]\\Project Collection Administrators`.toLowerCase();
+    const administrators = new Set([...index.principals.values()].filter(principal =>
+      principal.kind === 'group' && !principal.scopeResourceIds?.length &&
+      principal.principalName?.toLowerCase() === expectedName
+    ).map(principal => principal.descriptor));
+    return membershipPaths(index, descriptor).filter(path => administrators.has(path[path.length - 1]))
+      .map(path => [descriptor, ...path]);
+  }
+
+  function grantedResources(index, descriptor, includeInherited = true) {
+    return new Set([...index.resources.values()]
+      .filter(resource => ['Allowed', 'Limited'].includes(userResourceAccess(index, descriptor, resource.id, includeInherited).state))
+      .map(resource => resource.id));
+  }
+
+  function userAssignments(index, descriptor) {
+    return [...index.resources.values()].filter(resource => resource.kind !== 'service').flatMap(resource =>
+      matchingAssignments(index, resource.id, descriptor)
+        .filter(item => item.kind === 'project-entitlement' ||
+          item.kind === 'organization-directory' && item.principalDescriptor === descriptor ||
+          item.kind === 'acl' && (BigInt(item.allow || 0) !== 0n || BigInt(item.deny || 0) !== 0n))
+        .map(item => ({ ...item, resource, actions: item.kind === 'acl' ? decodeAcl(index, item).actions : [] }))
+    );
+  }
+
+  function resourceAccess(index, resourceId, includeInherited = true) {
+    const result = [];
+    for (const principal of index.principals.values()) {
+      const group = principal.kind === 'group';
+      const access = group ? configuredAccess(index, principal.descriptor, resourceId, includeInherited) :
+        userResourceAccess(index, principal.descriptor, resourceId, includeInherited);
+      if (!['Allowed', 'Limited'].includes(access.state)) continue;
+      result.push({
+        principal,
+        ...access,
+        state: group && index.resources.get(resourceId)?.kind === 'service' ? 'Per-user license' : access.state
+      });
+    }
+    return result;
+  }
+
+  function groupMembers(index, groupDescriptor) {
+    const direct = (index.snapshot.memberships || [])
+      .filter(edge => edge.containerDescriptor === groupDescriptor)
+      .map(edge => ({
+        descriptor: edge.memberDescriptor,
+        principal: index.principals.get(edge.memberDescriptor) || null,
+        paths: membershipPaths(index, edge.memberDescriptor)
+      }));
+    return direct.sort((a, b) =>
+      (a.principal?.displayName || a.descriptor).localeCompare(b.principal?.displayName || b.descriptor)
+    );
+  }
+
+  function resourceHighlight(index, resourceId, includeInherited = true) {
+    const assignments = resourceAssignments(index, resourceId, includeInherited).filter(item =>
+      item.kind === 'project-entitlement' || item.kind === 'organization-directory' ||
+      item.kind === 'acl' && (BigInt(item.allow || 0) !== 0n || BigInt(item.deny || 0) !== 0n));
+    if (resourceAccess(index, resourceId, includeInherited).length) return 'Granted';
+    if (!assignments.length) return 'None';
+    if (assignments.every(item => item.kind === 'acl' && BigInt(item.allow || 0) === 0n &&
+        BigInt(item.deny || 0) !== 0n)) return 'Denied';
+    return 'Configured';
+  }
+
+  function effectiveMembers(index, groupDescriptor, maxPaths = 1000) {
+    const result = [];
+    const walk = (container, path, seen) => {
+      if (result.length >= maxPaths) return;
+      for (const edge of index.snapshot.memberships || []) {
+        if (edge.containerDescriptor !== container || seen.has(edge.memberDescriptor)) continue;
+        const memberPath = [...path, edge.memberDescriptor];
+        const principal = index.principals.get(edge.memberDescriptor) || null;
+        if (!principal || principal.kind === 'user') {
+          result.push({ descriptor: edge.memberDescriptor, principal, path: memberPath, direct: path.length === 1 });
+        } else {
+          walk(edge.memberDescriptor, memberPath, new Set([...seen, edge.memberDescriptor]));
+        }
+      }
+    };
+    walk(groupDescriptor, [groupDescriptor], new Set([groupDescriptor]));
+    return result;
+  }
+
+  return { indexSnapshot, membershipPaths, resourceAssignments, matchingAssignments, decodeAcl, licenseAccess,
+    configuredAccess, userResourceAccess, collectionAdministratorPaths, grantedResources, userAssignments, resourceAccess, resourceHighlight, groupMembers, effectiveMembers };
+});
+</script>
+<script id="embedded-data" type="application/json">H4sIAAAAAAAACuVabW/bNhD+KwKxj1LiOC929GmOYwwZgq5wsg5YGxQUdba5SKRA0k69NP99IPVGybItOy7aZp8Mi+TdPc8dj8eTnpEAyeeCgET+x2fEsKILuAmRj0KIucfFFLmI6v9cTDGj/2JFOfOHnCkuuXcNMUcuSrAApswy5KJHyuoLkIsYjgH5qLLyxX22125SYWxIBP8HiPJDiOgCxLIUe20/sTAUTxdU0oBGVC2NHLrACkpbM8F7GyRAAhZkVho0tp8UBlnzqgbNg4iSBnseXET4AgSegnGQJDyBmmVHMcQBCDmjiUQuikFKMx3dLZmagaLEKWc4U4GTmUOlQ3icRKDgCLlIKqzmEvkof2iYaFSWmbZOUzbsULYAprhYtlOVh+FW2nObBsNb5xQuzie9bt+b9APinQEJvX7v4szrwWmvH5xcBhPccyZcOBsFHs6e8254enl5duqRoH/unYW9idef4L5HLgKMSb932j+5PIQ9DdtgLzOa5LTXbsXyq7Tbcla1P7hIApkLqpbvcAwywXmuMhuwTQggF2GiqU7XBVQh/8RFIZVJhI1U5KMPFJ4cyqTCjIAXwQIih7IJF3Etgf02ejca3ww/j0eDa0OOkXdWlzcUgBU4DJ4ca8fkSXA8GtyPPr8f//H7aHh/Z1AW+TGKwFhrhBuQbShtDzIzZ3eM3bq4UUjVLuL+Gt/cjzZwdg3a544CHOdirQw/uh3p1SVV760kmQjKCE1wZMXGXILwcUSJTvRc0CllyEcYh4YrAlLeapuR/6z/8jlTt5QAk3C/NNEMXxIBUrsNS0mnLAam7sw+QD6aCj5PxvNIy9YqmKRsWoxm8uyQ1t5ZlLPhugL9CktK0EsxOiySfrkXitNBA0MuCkESQRPFRQrrKMdakJEJN89/JWmeOYIvWAvU+RvTaBCGBuT6WVUfDfQsZxDiWBpP1ngtiQ940GBKwIOtKq544FwJ/qQjaCMdKwSkOtv4Vir8CDMehYbJBv/O2SOzTXiVd+8sbS9VN27kkGDBowYWzfOtPA71LGcYYfG4M5O55hqXq3hjGbLatmEKRCKohN2Z1dLWkfiByjmOnDs1Dyl3RhUtTS5mnEET24Zes319zaCgwVxxIessLKScJke1GYWnFtLk8yrhH/Mq9OHTp2F1oTkhx8UxqrPU6jH+4CIq7wHHyJ/gSEJhu7G2bjwOY8rWmF2MtTc4y6bOQC+lUgl8aNOzcSXm4NpAdL5HLtI/mfhcrGeGHrbByFE4RkF7ixuIy2zZxHt6J2pYmw5sYdyu9izWy2O/lQO20a2rJjKDGH8AIfVZrA9v+5qgD8n0//W6U0SHPqasNsOiSfPSIKNC5CYhlb21RliZ1TdJysL9VTK09zRvZcZKWQqBLZHfcbcWwSwvT292qdmiiD+ZSq3I8WtsT5Xroyu/a3mY6BQdUBZSNm2t9esvWd3pL6SaSP/4+HgYadQTSkzhdqwDKwvMYwug4o+gA3vf9VmIaqu1pzYTW7vifxNi80PuO1FrQdyLWmt9K2o33TqrHLe9VaUcn6/j2E6LrThuo/eraUyR8ppUsrc6cmBedou93sF42Sn2GsLpR9t8jbXV/2QXHpjjLUFWFIJvlN3ut2W3s+n4yAulN0dt6+y4nZu8TDY1KPrDkuXQEJiiaukImKblLuXMdRhXDtZdaqYcPnHAFPYJiJhKXckeNb9g8EIqgOh+c7NDcmVe0Zc+FNK0Onv7OPNi6W0jbTyZfibIDQlwb6T55dRcKo9NWxZLyQmtoCxhpYAtcObm6pX3zmZYeQfZqJGH8+JKg+QN+m8Nxp/cc1nz4A37rRHhT+61amPsR3Sa9TLxKq3N0h5Pa/jrb5qUzUBQ9b4wWxatOfqKq+0e9/Kd/NlwU9yGZNfL6B71905vPr9b1bxt/zcRmTa/97qSpN+lXO3dFmjzIv+1Lb6Dxs6uyvcJtAfdFlc4xAqb91sNX7zk+dL09q1PmvwsRq0PpZq/cdIvkrlQEA7Un4ogH3U73QvvpON1z+5Pun6n43c6f6N8mjG+TGNcTIuErTWZLnaeIO5Wvpdwy6VpsL28/AewbJLb5CUAAA==</script>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+const REPORT_SOURCE = '<!doctype html>\n' + document.documentElement.outerHTML;
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const make = (tag, attrs = {}, ...children) => { const node = document.createElement(tag); for (const [key,value] of Object.entries(attrs)) { if (key === 'class') node.className=value; else if (key === 'text') node.textContent=value; else node.setAttribute(key,value); } for (const child of children.flat()) if (child != null) node.append(child instanceof Node ? child : document.createTextNode(String(child))); return node; };
+let snapshot, model, selectedResource = null, selectedResourceForList = null, selectedUser = null, detailsUser = null, selectedGroup = null, notes = new Map(), pendingNotes = [], editingNote = null;
+const combos = {};
+function storageWarning(message) {
+  $('#storage-warning').textContent=message;
+  $('#storage-warning').hidden=false;
+  $('#notes-warning').textContent=message;
+}
+function principalNoteKey(principal) {
+  const kind=principal.kind==='user'?'user':'group';
+  const duplicates=[...model.principals.values()].filter(item=>item.kind===principal.kind&&item.displayName===principal.displayName);
+  return JSON.stringify([snapshot.metadata.organization.id,kind,principal.displayName,...(duplicates.length>1?[principal.descriptor]:[])]);
+}
+function normalizeNotes(values) {
+  if(!Array.isArray(values))throw new Error('Notes must be an array.');
+  const result=new Map();
+  for(const value of values){
+    if(!value||typeof value.key!=='string'||typeof value.text!=='string'||typeof value.label!=='string')throw new Error('A note is missing its key, name or text.');
+    let note={...value};
+    if(value.keyVersion!==2&&!value.legacy){
+      const kind=value.kind==='team'?'group':value.kind;
+      const owners=[...model.principals.values()].filter(item=>item.kind===kind&&(item.id===value.id||item.descriptor===value.id));
+      if(owners.length===1){
+        const owner=owners[0];
+        note={...value,key:principalNoteKey(owner),keyVersion:2,kind:owner.kind,label:owner.displayName,id:owner.descriptor};
+      }else note={...value,legacy:true};
+    }else if(value.keyVersion===2&&!value.legacy){
+      const owners=[...model.principals.values()].filter(item=>item.kind===value.kind&&item.displayName===value.label);
+      const owner=owners.length===1?owners[0]:owners.find(item=>item.descriptor===value.id);
+      note=owner?{...value,key:principalNoteKey(owner),id:owner.descriptor}:{...value,legacy:true};
+    }
+    if(note.legacy&&!note.key.startsWith('legacy:'))note.key=`legacy:${note.key}`;
+    const existing=result.get(note.key);
+    if(existing&&existing.text!==note.text){
+      const base=`legacy:${note.key}|preserved`;
+      let suffix=result.size;
+      while(result.has(`${base}:${suffix}`))suffix++;
+      note={...note,key:`${base}:${suffix}`,legacy:true};
+    }
+    result.set(note.key,note);
+  }
+  return result;
+}
+function readNotes() {
+  try {
+    const value=JSON.parse(localStorage.getItem(`ado-access-notes:${snapshot.metadata.organization.id}`)||'[]');
+    notes=normalizeNotes(value);
+    if(notes.size)localStorage.setItem(`ado-access-notes:${snapshot.metadata.organization.id}`,JSON.stringify([...notes.values()]));
+    if([...notes.values()].some(item=>item.legacy))storageWarning('Unmatched legacy/resource notes or migration conflicts were preserved in Notes; they are not attached to principals.');
+  }
+  catch { storageWarning('Notes could not be read from browser storage. Export notes to keep a backup.'); }
+  $('#notes-open').textContent=`Notes (${notes.size})`;
+  refreshPrincipalNotes();
+}
+function bindPrincipal(node,principal) {
+  if(!principal)return node;
+  node.dataset.principal=principal.descriptor;
+  if(node.tagName!=='INPUT'&&node.getAttribute('role')!=='option')node.tabIndex=0;
+  const note=notes.get(principalNoteKey(principal));
+  node.classList.toggle('has-note',Boolean(note));
+  node.title=note?`Note: ${note.text}`:'Select to write a principal note';
+  return node;
+}
+function principalText(principal,label) {
+  return bindPrincipal(make('span',{text:label||principal.displayName}),principal);
+}
+function refreshPrincipalNotes() {
+  if(!model)return;
+  $$('[data-principal]').forEach(node=>bindPrincipal(node,model.principals.get(node.dataset.principal)));
+}
+function principalSources(text) {
+  const fragment=document.createDocumentFragment();
+  const principals=[...model.principals.values()].filter(item=>item.displayName).sort((a,b)=>b.displayName.length-a.displayName.length);
+  let remaining=text;
+  while(remaining){
+    let match=null,offset=remaining.length;
+    for(const principal of principals){
+      const index=remaining.indexOf(principal.displayName);
+      if(index>=0&&index<offset){match=principal;offset=index;}
+    }
+    if(!match){fragment.append(remaining);break;}
+    fragment.append(remaining.slice(0,offset));
+    const same=principals.filter(item=>item.displayName===match.displayName);
+    fragment.append(same.length===1?principalText(match):match.displayName);
+    remaining=remaining.slice(offset+match.displayName.length);
+  }
+  return fragment;
+}
+function persistNotes() {
+  try { localStorage.setItem(`ado-access-notes:${snapshot.metadata.organization.id}`,JSON.stringify([...notes.values()])); $('#notes-warning').textContent='Notes are saved in this browser for this organization only.'; }
+  catch { storageWarning('Browser storage failed. Export notes to keep a backup.'); }
+  $('#notes-open').textContent=`Notes (${notes.size})`;
+  refreshPrincipalNotes();
+  if([...notes.values()].some(item=>item.legacy))storageWarning('Preserved legacy/unattached notes are available in Notes; no principal owner was guessed.');
+}
+function displayName(descriptor) { return model.principals.get(descriptor)?.displayName || descriptor || 'Unresolved identity'; }
+function principalLabel(principal) { return `${principal.isTeam?'[Team] ':principal.kind==='group'?'[Group] ':''}${principal.displayName}`; }
+function groupPickerLabel(group) {
+  const projects=(group.scopeResourceIds||[]).map(id=>model.resources.get(id)?.name||id);
+  const scope=projects.length?[...new Set(projects)].sort((a,b)=>a.localeCompare(b)).join(', '):snapshot.metadata.organization.name;
+  const name=group.displayName.replace(/^\[[^\]]+\]\\/, '');
+  return `[${group.isTeam?'Team':'Group'}] [${scope}] ${name}`;
+}
+function textCard(container, pairs) {
+  const dl=make('dl',{class:'kv'});
+  for (const [key,value] of pairs) { dl.append(make('dt',{text:key}),make('dd',{},value ?? 'Not provided')); }
+  container.replaceChildren(dl); container.classList.remove('empty');
+}
+function stateClass(state) { return state.replace(/\s/g,'-'); }
+function resourceState(resource,user) { return AccessExplorerModel.userResourceAccess(model,user?.descriptor,resource.id,$('#user-inherited').checked); }
+function childrenOf(id) { return model.children.get(id) || []; }
+function resourceIcon(kind) { return kind==='organization'?'◉':'▣'; }
+function createTree(host, view) {
+  const tree=make('ul');
+  const roots=[...model.resources.values()].filter(resource=>!resource.parentId).sort((a,b)=>a.name.localeCompare(b.name));
+  function addNode(resource,parent) {
+    const li=make('li'), row=make('div',{class:'row',role:'treeitem',tabindex:'0','data-resource':resource.id});
+    const children=childrenOf(resource.id);
+    const caret=make('span',{class:`caret${children.length?'':' leaf'}`,text:'▾','aria-hidden':'true'});
+    const noticeText=view==='resource'?'Access assignments or search match below':'Granted access or search match below';
+    row.append(caret,make('span',{text:resourceIcon(resource.kind),'aria-hidden':'true'}),make('span',{text:resource.name}),make('span',{class:'kind',text:resource.kind}),make('span',{class:'desc-notice',text:'!','aria-label':noticeText,title:noticeText}));
+    const childList=make('ul');
+    const setClosed=closed=>{li.classList.toggle('closed',closed);if(children.length)row.setAttribute('aria-expanded',String(!closed));};
+    if(children.length) {
+      setClosed(false);
+      row.addEventListener('dblclick',()=>setClosed(!li.classList.contains('closed')));
+      caret.addEventListener('click',event=>{event.stopPropagation();setClosed(!li.classList.contains('closed'));});
+      for(const child of children)addNode(child,childList);
+      li.append(row,childList);
+    } else li.append(row);
+    row.addEventListener('click',()=>selectResource(view,resource,row));
+    row.addEventListener('keydown',event=>{
+      if(event.target!==row||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+      const rows=[...host.querySelectorAll('.row')].filter(item=>item.getClientRects().length>0);
+      const index=rows.indexOf(row);
+      if(event.key==='Enter'||event.key===' ')selectResource(view,resource,row);
+      else if(event.key==='ArrowRight'){
+        if(children.length&&li.classList.contains('closed'))setClosed(false);
+        else childList.querySelector('.row')?.focus();
+      }else if(event.key==='ArrowLeft'){
+        if(children.length&&!li.classList.contains('closed'))setClosed(true);
+        else li.parentElement.closest('li')?.querySelector(':scope > .row')?.focus();
+      }else if(event.key==='ArrowDown'||event.key==='ArrowUp')rows[Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1)))]?.focus();
+      else if(event.key==='Home')rows[0]?.focus();
+      else if(event.key==='End')rows.at(-1)?.focus();
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    parent.append(li);
+  }
+  for(const root of roots)addNode(root,tree);
+  host.replaceChildren(tree);
+  const setAll=closed=>host.querySelectorAll('li').forEach(item=>{
+    const row=item.querySelector(':scope > .row');
+    if(!item.querySelector(':scope > ul > li'))return;
+    item.classList.toggle('closed',closed);row.setAttribute('aria-expanded',String(!closed));
+  });
+  return {host,expand:()=>setAll(false),collapse:()=>setAll(true)};
+}
+const trees={};
+function refreshNotices(host) {
+  for(const item of host.querySelectorAll('li')){
+    item.querySelector(':scope > .row').classList.toggle('has-descendant',Boolean(item.querySelector(':scope > ul .row.hit, :scope > ul .row.configured, :scope > ul .row.denied, :scope > ul .row.search')));
+  }
+}
+function refreshHighlights() {
+  const host=$('#user-tree');
+  const grantedIds=selectedUser?AccessExplorerModel.grantedResources(model,selectedUser,$('#user-inherited').checked):new Set();
+  host.classList.toggle('filtering',Boolean(selectedUser));
+  for(const resource of model.resources.values()){
+    const row=host.querySelector(`[data-resource="${CSS.escape(resource.id)}"]`);
+    const granted=grantedIds.has(resource.id);
+    row.classList.toggle('hit',granted);row.classList.toggle('dim',Boolean(selectedUser)&&!granted);
+  }
+  refreshNotices(host);
+}
+function refreshResourceHighlights() {
+  const descriptions={Granted:'Access granted',Configured:'Permissions configured; no confirmed view grant',Denied:'Deny assignments configured; no confirmed view grant',None:'No configured access returned'};
+  for(const row of $('#resource-tree').querySelectorAll('.row')){
+    const state=AccessExplorerModel.resourceHighlight(model,row.dataset.resource,$('#resource-inherited').checked);
+    row.classList.toggle('hit',state==='Granted');
+    row.classList.toggle('configured',state==='Configured');
+    row.classList.toggle('denied',state==='Denied');
+    row.dataset.access=state;
+    row.title=descriptions[state];
+  }
+  refreshNotices($('#resource-tree'));
+}
+function createCombo(host, inputId, placeholderText, onSelect) {
+  let items=[],filtered=[],active=-1,current=null;
+  const input=make('input',{id:inputId,type:'text',placeholder:placeholderText,autocomplete:'off',role:'combobox','aria-label':placeholderText,'aria-autocomplete':'list','aria-expanded':'false','aria-controls':`${inputId}-list`});
+  const list=make('div',{id:`${inputId}-list`,class:'list',role:'listbox'});
+  const clear=make('button',{class:'clear',type:'button',title:'Clear','aria-label':'Clear user',text:'×'});
+  const root=make('div',{class:'combo'},input,clear,list);
+  host.replaceChildren(root);
+  let query='';
+  const close=()=>{
+    root.classList.remove('open');input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
+    input.value=current?current.label:'';
+  };
+  const pick=item=>{current=item;input.value=item.label;close();input.blur();onSelect(item);};
+  const render=value=>{
+    query=value;
+    const q=value.trim().toLowerCase();
+    filtered=items.filter(item=>!q||item.search.includes(q));
+    list.replaceChildren(...filtered.slice(0,200).map((item,index)=>{
+      const option=make('div',{id:`${inputId}-option-${index}`,class:`opt${index===active?' active':''}`,role:'option','aria-selected':String(index===active)},make('span',{text:item.label}),make('small',{text:item.sub}));
+      bindPrincipal(option,model.principals.get(item.key));
+      option.addEventListener('mousedown',event=>{event.preventDefault();pick(item);});
+      return option;
+    }));
+    if(filtered.length>200)list.append(make('div',{class:'more',text:`${filtered.length-200} more – keep typing to narrow down`}));
+    if(!filtered.length)list.append(make('div',{class:'more',text:items.length?'No matches':'No users loaded'}));
+    const option=list.querySelector('.opt.active');
+    if(option){input.setAttribute('aria-activedescendant',option.id);option.scrollIntoView({block:'nearest'});}
+    else input.removeAttribute('aria-activedescendant');
+  };
+  const open=value=>{root.classList.add('open');input.setAttribute('aria-expanded','true');active=-1;render(value);};
+  input.addEventListener('focus',()=>{input.select();open('');});
+  input.addEventListener('click',()=>{if(!root.classList.contains('open'))open('');});
+  input.addEventListener('input',()=>open(input.value));
+  input.addEventListener('blur',close);
+  input.addEventListener('keydown',event=>{
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      if(!root.classList.contains('open'))open('');
+      active=Math.max(0,Math.min(Math.min(filtered.length,200)-1,active+(event.key==='ArrowDown'?1:-1)));
+      render(query);event.preventDefault();event.stopPropagation();
+    }else if(event.key==='Enter'&&root.classList.contains('open')){
+      if(filtered.length)pick(filtered[Math.max(active,0)]);
+      event.preventDefault();
+    }else if(event.key==='Escape'){close();input.blur();event.preventDefault();event.stopPropagation();}
+  });
+  clear.addEventListener('click',()=>{current=null;close();onSelect(null);});
+  return {
+    setItems(values){items=values.map(item=>({...item,search:`${item.label} ${item.sub} ${item.key}`.toLowerCase()}));current=null;close();},
+    select(key){const item=items.find(value=>value.key===key);if(item){current=item;close();}else if(!key){current=null;close();}input.removeAttribute('data-principal');input.removeAttribute('title');input.classList.remove('has-note');if(item)bindPrincipal(input,model.principals.get(item.key));return Boolean(item);}
+  };
+}
+function selectResource(view,resource,row) {
+  if(view==='user')selectedResource=resource;
+  sessionStorage.setItem(`ado-selected-resource:${snapshot.metadata.organization.id}:${view}`,resource.id);
+  $$('.row.selected').forEach(item=>item.classList.remove('selected')); row.classList.add('selected');
+  if(view==='user') renderUserResource(resource);
+  else renderResource(resource);
+}
+function renderResourceCard(container,resource) {
+  const project=resource.kind==='service'?model.resources.get(resource.parentId):resource;
+  const pairs=[['Name',resource.name],['Scope',resource.kind],['Project',resource.kind==='service'?project.name:null],['Visibility',project.visibility]];
+  textCard(container,pairs.filter(pair=>pair[1]!=null));
+}
+function renderUserResource(resource) {
+  const user=model.principals.get(selectedUser);
+  const state=resourceState(resource,user);
+  const container=$('#user-access'); container.replaceChildren();
+  if(!user){container.textContent='Select a user.';return;}
+  textCard(container,[['Level',resource.name],['Access',state.licenseUnverified && state.state==='Allowed'?'Allowed — license unverified':state.state],['Details',state.reason],['Access source',assignmentSourceNodes(state.assignments)]]);
+}
+function assignmentSources(assignments) {
+  return [...new Set(assignments.map(item=>{
+    const path=item.grantPath||[item.principalDescriptor];
+    const source=path.length>1?path.map(displayName).join(' → '):item.grantType||'Direct';
+    return `${source}${item.groupName?' — '+item.groupName:''}${item.isInherited?' (project defaults)':''}`;
+  }))].join('; ')||'Not returned';
+}
+function principalPath(descriptors) {
+  const fragment=document.createDocumentFragment();
+  descriptors.forEach((descriptor,index)=>{
+    if(index)fragment.append(' → ');
+    const principal=model.principals.get(descriptor);
+    fragment.append(principal?principalText(principal):displayName(descriptor));
+  });
+  return fragment;
+}
+function assignmentSourceNodes(assignments) {
+  const fragment=document.createDocumentFragment(),seen=new Set();
+  for(const item of assignments){
+    const label=assignmentSources([item]);
+    if(seen.has(label))continue;
+    seen.add(label);
+    if(seen.size>1)fragment.append('; ');
+    const path=item.grantPath||[item.principalDescriptor];
+    fragment.append(path.length>1?principalPath(path):item.grantType||'Direct');
+    if(item.groupName)fragment.append(' — ',principalSources(item.groupName));
+    if(item.isInherited)fragment.append(' (project defaults)');
+  }
+  if(!seen.size)fragment.append('Not returned');
+  return fragment;
+}
+function refreshUserOptions() {
+  const includeInherited=$('#user-inherited').checked;
+  const users=[...model.principals.values()].filter(user=>user.kind==='user' &&
+    ($('#user-services').checked || !user.descriptor.startsWith('svc.')) &&
+    AccessExplorerModel.grantedResources(model,user.descriptor,includeInherited).size)
+    .sort((a,b)=>a.displayName.localeCompare(b.displayName));
+  combos.user.setItems(users.map(user=>({key:user.descriptor,label:user.displayName,sub:user.principalName||user.descriptor})));
+  if(selectedUser && !users.some(user=>user.descriptor===selectedUser))selectUser(null);
+  else combos.user.select(selectedUser);
+}
+function renderOrganizationChips() {
+  const organization=snapshot.metadata.organization;
+  const name=organization.name;
+  const linked=typeof name==='string'&&name.trim().length>0;
+  const attributes=linked?{href:`https://dev.azure.com/${encodeURIComponent(name)}/`,target:'_blank',rel:'noopener noreferrer',title:`Open ${name} in Azure DevOps`}:{};
+  $('#report-chips').replaceChildren(...[
+    `Organization: ${name||''}`,`Organization ID: ${organization.id||''}`
+  ].map(text=>make(linked?'a':'span',{class:'chip ok',text,...attributes})));
+}
+function selectUser(descriptor) {
+  selectedUser=descriptor||null;
+  sessionStorage.setItem(`ado-selected-user:${snapshot.metadata.organization.id}`,selectedUser||'');
+  const user=model.principals.get(selectedUser);
+  const userCard=$('#user-card');
+  combos.user?.select(selectedUser);
+  refreshHighlights();
+  for(const row of $('#user-tree').querySelectorAll('.row.hit')){
+    const ancestors=[];
+    for(let parent=row.parentElement.parentElement.closest('li');parent;parent=parent.parentElement.closest('li'))ancestors.push(parent);
+    if(ancestors.some(parent=>parent.querySelector(':scope > .row').classList.contains('hit')))continue;
+    for(const parent of ancestors){parent.classList.remove('closed');parent.querySelector(':scope > .row').setAttribute('aria-expanded','true');}
+  }
+  setSearch(trees.user,$('#user-search').value);
+  if(!user){userCard.textContent='Select a user.';userCard.classList.add('empty');$('#user-access').textContent='Select a resource.';return;}
+  const membershipLink=make('button',{type:'button',class:'link-button',id:'user-memberships-link',text:'View in Per user details'});
+  membershipLink.addEventListener('click',()=>{
+    if(user.descriptor.startsWith('svc.')){$('#details-services').checked=true;refreshDetailsOptions();}
+    detailsUser=user.descriptor;combos.details.select(detailsUser);renderUserDetails();$('#tab-details').click();
+  });
+  textCard(userCard,[['Display name',principalText(user)],['Principal name',user.principalName],['Identity descriptor',user.descriptor],['Origin',user.origin],['License',user.accessLevel?.licenseDisplayName],['License assignment source',user.accessLevel?.assignmentSource],['Group and team memberships',membershipLink]]);
+  const adminPaths=AccessExplorerModel.collectionAdministratorPaths(model,user.descriptor);
+  if(adminPaths.length){
+    const note=make('div',{class:'notice',id:'collection-admin-note'});
+    note.append(make('strong',{text:'Project Collection Administrator — members have full administrative access to the whole organization, including every project, regardless of project-level permissions.'}));
+    for(const path of adminPaths)note.append(make('p',{},`${path.length===2?'Direct membership':'Via group'}: `,principalPath(path)));
+    userCard.append(note);
+  }
+  if(selectedResource)renderUserResource(selectedResource);
+  else {selectedResource=null;$('#user-access').textContent='Select a resource.';}
+}
+function enableTableSorting(table,state={column:null,direction:'asc'}) {
+  const headers=[...table.querySelectorAll('th[data-sort]')],body=table.tBodies[0];
+  const update=()=>{
+    for(const [index,header] of headers.entries()){
+      const active=index===state.column;
+      header.setAttribute('aria-sort',active?(state.direction==='asc'?'ascending':'descending'):'none');
+      header.dataset.direction=active?state.direction:'';
+      header.querySelector('.sort-indicator').textContent=active?(state.direction==='asc'?'▲':'▼'):'⇅';
+    }
+    if(state.column!==null){
+      const column=state.column;
+      const rows=[...body.rows].sort((a,b)=>a.cells[column].textContent.localeCompare(b.cells[column].textContent)*(state.direction==='asc'?1:-1));
+      body.replaceChildren(...rows);
+    }
+  };
+  for(const [column,header] of headers.entries()){
+    const label=header.textContent,button=make('button',{type:'button',class:'link-button'});
+    header.setAttribute('scope','col');
+    button.append(label,' ',make('span',{class:'sort-indicator','aria-hidden':'true'}));
+    header.replaceChildren(button);
+    header.addEventListener('click',()=>{
+      state.direction=state.column===column&&state.direction==='asc'?'desc':'asc';state.column=column;update();
+    });
+  }
+  update();
+}
+let resourceSort={column:null,direction:'asc'};
+function renderResource(resource) {
+  if(selectedResourceForList?.id!==resource.id)resourceSort={column:null,direction:'asc'};
+  selectedResourceForList=resource;
+  renderResourceCard($('#resource-card'),resource);
+  const container=$('#resource-access'); container.replaceChildren();
+  const access=AccessExplorerModel.resourceAccess(model,resource.id,$('#resource-inherited').checked);
+  const enriched=access.filter(item=>$('#resource-services').checked||!item.principal.descriptor.startsWith('svc.'));
+  if(resource.kind==='service')container.append(make('p',{class:'small',text:'Project access plus user license. Group members are evaluated individually.'}));
+  if(!enriched.length) container.append(make('p',{class:'empty',text:access.length?'Only service-account access returned. Check Include service accounts to show it.':$('#resource-inherited').checked?'No configured access returned.':'No direct access returned at this level.'}));
+  else {
+    const table=make('table'),head=make('thead'),body=make('tbody');
+    const columns=[['Principal','principal'],['Access','state'],['Source','source'],['License','license']];
+    head.append(make('tr',{},...columns.map(([label,key])=>make('th',{text:label,'data-sort':key}))));
+    const fill=items=>{
+      body.replaceChildren(...items.map(item=>{
+        const row=make('tr'),principalButton=make('button',{class:'link-button',type:'button',text:principalLabel(item.principal)});
+        bindPrincipal(principalButton,item.principal);
+        principalButton.addEventListener('click',()=>{if(item.principal?.kind==='user'){selectUser(item.principal.descriptor);$('#tab-user').click();}else if(item.principal?.kind==='group'){selectGroup(item.principal.descriptor);$('#tab-groups').click();}openPrincipalNote(item.principal);});
+        const license=item.principal?.kind==='user'?item.principal.accessLevel?.licenseDisplayName:null;
+        const accessLabel=item.licenseUnverified?`${item.state} — license unverified`:item.state;
+        row.append(make('td',{},principalButton),make('td',{class:`state ${stateClass(item.state)}`,text:accessLabel,title:item.reason}),make('td',{},assignmentSourceNodes(item.assignments)),make('td',{text:license||(item.principal.kind==='group'?'Per member':'Unknown'),title:item.licenseUnverified?item.reason:''}));
+        return row;
+      }));
+    };
+    fill(enriched);table.append(head,body);container.append(table);
+    enableTableSorting(table,resourceSort);
+  }
+}
+function setSearch(tree,query) {
+  const text=query.trim().toLowerCase();
+  tree.host.querySelectorAll('.row').forEach(row=>{
+    const match=text.length>=4&&model.resources.get(row.dataset.resource).name.toLowerCase().includes(text);
+    row.classList.toggle('search',match);
+    if(match)for(let parent=row.closest('li')?.parentElement?.closest('li');parent;parent=parent.parentElement?.closest('li')){
+      parent.classList.remove('closed');parent.querySelector(':scope > .row').setAttribute('aria-expanded','true');
+    }
+  });
+  refreshNotices(tree.host);
+}
+let renderedDetailsUser=null;
+let membershipSort={column:2,direction:'asc'},scopeSort={column:null,direction:'asc'};
+function setDetailsSection(id,count,expanded) {
+  const toggle=$('#'+id),host=$('#'+toggle.getAttribute('aria-controls'));
+  toggle.dataset.count=String(count);
+  toggle.setAttribute('aria-expanded',String(expanded));host.hidden=!expanded;
+  const label=id==='memberships-toggle'?'Group and team memberships':'Scopes and configured assignments';
+  toggle.textContent=`${expanded?'▾':'▸'} ${label} (${count}) — ${expanded?'Collapse':'Expand to see contents'}`;
+}
+function refreshDetailsOptions() {
+  const users=[...model.principals.values()].filter(user=>user.kind==='user' &&
+    ($('#details-services').checked || !user.descriptor.startsWith('svc.')))
+    .sort((a,b)=>a.displayName.localeCompare(b.displayName));
+  combos.details.setItems(users.map(user=>({key:user.descriptor,label:user.displayName,sub:user.principalName||user.descriptor})));
+  if(detailsUser&&!users.some(user=>user.descriptor===detailsUser)){detailsUser=null;renderUserDetails();}
+  combos.details.select(detailsUser);
+}
+function renderUserDetails() {
+  const user=model.principals.get(detailsUser);
+  const card=$('#details-card'), table=$('#scopes-results');
+  const membershipHost=$('#memberships-results');
+  if(renderedDetailsUser!==detailsUser){
+    for(const id of ['memberships-toggle','scopes-toggle'])setDetailsSection(id,0,false);
+    $('#details-filter').value='';$('#memberships-filter').value='';
+    membershipSort={column:2,direction:'asc'};scopeSort={column:null,direction:'asc'};
+    renderedDetailsUser=detailsUser;
+  }
+  if(!user){card.textContent='Select a user.';table.replaceChildren();membershipHost.textContent='Select a user.';membershipHost.classList.add('empty');for(const id of ['memberships-toggle','scopes-toggle'])setDetailsSection(id,0,false);return;}
+  textCard(card,[['Display name',principalText(user)],['Principal name',user.principalName],['Descriptor',user.descriptor],['License',user.accessLevel?.licenseDisplayName],['License status',user.accessLevel?.status],['Entitlement coverage',user.licenseCoverage]]);
+  const memberships=AccessExplorerModel.membershipPaths(model,user.descriptor).map(path=>({
+    path,descriptor:path[path.length-1],group:model.principals.get(path[path.length-1]),direct:path.length===1
+  })).sort((a,b)=>Number(b.direct)-Number(a.direct)||displayName(a.descriptor).localeCompare(displayName(b.descriptor)));
+  const membershipFilter=$('#memberships-filter').value.trim().toLowerCase();
+  const filteredMemberships=memberships.filter(member=>[
+    member.group?.displayName,member.group?.principalName,member.descriptor,
+    member.group?.isTeam?'Team':'Group',member.direct?'Direct':'Nested',
+    member.direct?'': [user.descriptor,...member.path].map(displayName).join(' → ')
+  ].join(' ').toLowerCase().includes(membershipFilter));
+  membershipHost.classList.toggle('empty',!filteredMemberships.length);
+  membershipHost.replaceChildren();
+  if(!filteredMemberships.length)membershipHost.textContent=memberships.length?'No matching memberships.':'None reported';
+  else{
+    const membershipTable=make('table'),head=make('thead'),body=make('tbody');
+    head.append(make('tr',{},...['Name','Type','Membership','Via path'].map(text=>make('th',{text,'data-sort':text}))));
+    for(const member of filteredMemberships){
+      const link=make('button',{type:'button',class:'link-button',text:member.group?.displayName||member.descriptor});
+      if(member.group)bindPrincipal(link,member.group);
+      link.addEventListener('click',()=>{selectGroup(member.descriptor);$('#tab-groups').click();});
+      body.append(make('tr',{},make('td',{},link),make('td',{text:member.group?.isTeam?'Team':'Group'}),
+        make('td',{text:member.direct?'Direct':'Nested'}),make('td',{},member.direct?'—':principalPath([user.descriptor,...member.path]))));
+    }
+    membershipTable.append(head,body);membershipHost.append(membershipTable);enableTableSorting(membershipTable,membershipSort);
+  }
+  const rows=AccessExplorerModel.userAssignments(model,user.descriptor).map(item=>({
+    resource:item.resource.name,type:item.resource.kind,resourceId:item.resource.id,
+    outcome:item.actions.some(action=>action.outcome==='Denied')?'Includes denied permissions':'Configured',
+    origin:assignmentSources([item]),source:item,details:item.actions.map(action=>`${action.name}: ${action.outcome}`).join('; ')||item.groupName||'Organization access'
+  }));
+  const filter=$('#details-filter').value.trim().toLowerCase();
+  const shown=rows.filter(row=>[row.resource,row.type,row.resourceId,row.outcome,row.origin,row.details].join(' ').toLowerCase().includes(filter));
+  setDetailsSection('memberships-toggle',membershipFilter?`${filteredMemberships.length}/${memberships.length}`:memberships.length,$('#memberships-toggle').getAttribute('aria-expanded')==='true');
+  setDetailsSection('scopes-toggle',filter?`${shown.length}/${rows.length}`:rows.length,$('#scopes-toggle').getAttribute('aria-expanded')==='true');
+  const tableEl=make('table'), head=make('thead'), body=make('tbody');
+  head.append(make('tr',{},...['Scope','Type','Access','Source','Configured permissions'].map(name=>make('th',{text:name,'data-sort':name.toLowerCase().replaceAll(' ','')}))));
+  body.replaceChildren(...shown.map(row=>{
+    const tr=make('tr');
+    const button=make('button',{type:'button',text:row.resource}); button.addEventListener('click',()=>{const node=$(`#resource-tree [data-resource="${CSS.escape(row.resourceId)}"]`);node?.click();$('#tab-resource').click();});
+    tr.append(make('td',{},button),make('td',{text:row.type}),make('td',{class:`state ${stateClass(row.outcome)}`,text:row.outcome}),make('td',{},assignmentSourceNodes([row.source])),make('td',{text:row.details}));
+    return tr;
+  }));
+  tableEl.append(head,body); table.replaceChildren(tableEl);
+  enableTableSorting(tableEl,scopeSort);
+  if(!shown.length)table.append(make('p',{class:'empty',text:rows.length?'No matching configured assignments.':'None reported'}));
+}
+function selectGroup(descriptor) {
+  selectedGroup=descriptor||null;
+  combos.groups?.select(selectedGroup);
+  renderGroup();
+}
+function renderGroup() {
+  const group=model.principals.get(selectedGroup);
+  const card=$('#group-card'), memberHost=$('#group-members');
+  if(!group){card.textContent='Select a team or group.';memberHost.textContent='Select a team or group.';memberHost.classList.add('empty');return;}
+  memberHost.classList.remove('empty');
+  textCard(card,[['Type',group.isTeam?'Team-backed group':'Group'],['Display name',principalText(group)],['Projects',(group.scopeResourceIds||[]).map(id=>model.resources.get(id)?.name||id).join(', ')||'Organization inventory'],['Descriptor',group.descriptor],['Origin',group.origin],['Team IDs',(group.teamIds||[]).join(', ')||'None']]);
+  const scopes=[...model.resources.values()].filter(resource=>resource.kind!=='service').map(resource=>({resource,access:AccessExplorerModel.configuredAccess(model,group.descriptor,resource.id)})).filter(item=>item.access.state==='Allowed');
+  card.append(make('h3',{text:'Configured access'}));
+  if(!scopes.length)card.append(make('p',{class:'small',text:'No configured view access returned.'}));
+  for(const item of scopes){
+    const button=make('button',{class:'link-button',type:'button',text:item.resource.name});
+    button.addEventListener('click',()=>{$(`#resource-tree [data-resource="${CSS.escape(item.resource.id)}"]`)?.click();$('#tab-resource').click();});
+    card.append(make('p',{},button,make('span',{class:'small'},' — ',assignmentSourceNodes(item.access.assignments))));
+  }
+  const list=make('ul');
+  const directGroups=AccessExplorerModel.groupMembers(model,group.descriptor).filter(item=>item.principal?.kind==='group').map(item=>({...item,path:[group.descriptor,item.descriptor],direct:true}));
+  const effective=[...directGroups,...AccessExplorerModel.effectiveMembers(model,group.descriptor)];
+  const filtered=effective.filter(item=>`${item.principal?.displayName||''} ${item.descriptor}`.toLowerCase().includes($('#group-filter').value.toLowerCase()));
+  for(const member of filtered) {
+    const name=member.principal?.displayName||member.descriptor;
+    const item=make('li');
+    const button=bindPrincipal(make('button',{class:'link-button',type:'button',text:name}),member.principal); button.addEventListener('click',()=>{const principal=member.principal;if(principal?.kind==='user'){selectUser(principal.descriptor);$('#tab-user').click();}else if(principal?.kind==='group'){selectGroup(principal.descriptor);}if(principal)openPrincipalNote(principal);});
+    const license=member.principal?.kind==='user'?member.principal.accessLevel?.licenseDisplayName:null;
+    item.append(button,make('span',{class:'small'},` — ${member.direct?'direct':'nested'} member; `,principalPath(member.path),license?`; user license: ${license}`:''));
+    list.append(item);
+  }
+  memberHost.replaceChildren(list);
+}
+function openPrincipalNote(principal,focusEditor=false) {
+  if(!principal)return;
+  openNoteRecord(notes.get(principalNoteKey(principal))||{key:principalNoteKey(principal),keyVersion:2,kind:principal.kind==='user'?'user':'group',id:principal.descriptor,label:principal.displayName},focusEditor);
+}
+let noteReturnFocus=null;
+function openNoteRecord(record,focusEditor=false) {
+  if(!$('#note-dialog').contains(document.activeElement))noteReturnFocus=document.activeElement;
+  editingNote={...record};
+  const current=notes.get(record.key);
+  $('#note-title').textContent=current?'Edit principal note':'Principal note';
+  const duplicates=[...model.principals.values()].filter(item=>item.kind===record.kind&&item.displayName===record.label);
+  $('#note-target').textContent=`${record.kind}: ${record.label}${duplicates.length>1?' — same-name identity: '+record.id:''}${record.legacy?' (preserved legacy note; not attached to a principal)':''}`;
+  $('#note-text').value=current?.text||'';$('#note-status').textContent='';
+  $('#note-delete').hidden=!current;
+  $('#note-dialog').showPopover();
+  if(focusEditor)$('#note-text').focus();
+}
+function renderNotes() {
+  const host=$('#notes-list'), filter=$('#notes-filter').value.toLowerCase();
+  const matches=[...notes.values()].filter(item=>`${item.kind} ${item.label} ${item.text}`.toLowerCase().includes(filter));
+  host.replaceChildren(...matches.map(item=>{const row=make('div',{class:'card'});row.append(make('strong',{text:`${item.kind}: ${item.label}${item.legacy?' — preserved legacy/unattached':''}`}),make('p',{text:item.text}));const edit=make('button',{type:'button',text:'Edit'});edit.addEventListener('click',()=>{$('#notes-dialog').close();openNoteRecord(item,true);});row.append(edit);return row;}));
+}
+function exportNotes() {
+  const payload={schemaVersion:2,organizationId:snapshot.metadata.organization.id,organizationName:snapshot.metadata.organization.name,notes:[...notes.values()]};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=make('a',{href:url,download:`AzureDevOpsAccessNotes_${snapshot.metadata.organization.name}.json`});a.click();URL.revokeObjectURL(url);
+}
+function importNotes(file) {
+  const reader=new FileReader();
+  reader.onload=()=>{try{const incoming=JSON.parse(reader.result);if(incoming.organizationId!==snapshot.metadata.organization.id)throw new Error('These notes belong to a different organization and were not imported.');pendingNotes=[...normalizeNotes(incoming.notes).values()];const host=$('#notes-conflicts');host.replaceChildren(...pendingNotes.filter(item=>notes.has(item.key)).map(item=>{const label=make('label');label.append(make('input',{type:'checkbox','data-replace':item.key}),make('span',{text:` Replace “${item.label}” with imported note`}));return label;}));$('#notes-review').showModal();}catch(error){$('#notes-warning').textContent=error.message;}};
+  reader.readAsText(file);
+}
+function initialize() {
+  const binary=atob($('#embedded-data').textContent.trim()), bytes=Uint8Array.from(binary,char=>char.charCodeAt(0));
+  new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(text=>{
+    snapshot=JSON.parse(text); model=AccessExplorerModel.indexSnapshot(snapshot); readNotes();
+    document.title=`Azure DevOps Access Explorer — ${snapshot.metadata.organization.name}`;
+    $('#created').textContent=`Report created: ${new Date(snapshot.metadata.exportedAtUtc).toLocaleString()}`;
+    renderOrganizationChips();
+    combos.user=createCombo($('#user-combo'),'user-picker','Search users with access…',item=>{selectUser(item?.key||null);if(item)openPrincipalNote(model.principals.get(item.key));else $('#note-dialog').hidePopover();});
+    combos.details=createCombo($('#details-combo'),'details-user','Search users…',item=>{detailsUser=item?.key||null;combos.details.select(detailsUser);renderUserDetails();if(item)openPrincipalNote(model.principals.get(item.key));else $('#note-dialog').hidePopover();});
+    refreshUserOptions();refreshDetailsOptions();
+    const groups=[...model.principals.values()].filter(item=>item.kind==='group').sort((a,b)=>a.displayName.localeCompare(b.displayName));
+    combos.groups=createCombo($('#group-combo'),'group-picker','Search teams and groups…',item=>{selectGroup(item?.key||null);if(item)openPrincipalNote(model.principals.get(item.key));else $('#note-dialog').hidePopover();});
+    combos.groups.setItems(groups.map(group=>({key:group.descriptor,label:groupPickerLabel(group),sub:group.descriptor})));
+    trees.user=createTree($('#user-tree'),'user');trees.resource=createTree($('#resource-tree'),'resource');
+    refreshResourceHighlights();
+    const savedResource=sessionStorage.getItem(`ado-selected-resource:${snapshot.metadata.organization.id}:user`);
+    const savedUser=sessionStorage.getItem(`ado-selected-user:${snapshot.metadata.organization.id}`);
+    if(savedUser && ($('#user-services').checked || !savedUser.startsWith('svc.')) && AccessExplorerModel.grantedResources(model,savedUser,$('#user-inherited').checked).size){selectUser(savedUser);}
+    if(savedResource){const row=$(`#user-tree [data-resource="${CSS.escape(savedResource)}"]`);row?.click();}
+  }).catch(error=>{document.body.replaceChildren(make('h1',{text:'Report could not be loaded'}),make('pre',{text:error.message}));});
+}
+$$('nav [role=tab]').forEach(tab=>tab.addEventListener('click',()=>{$$('nav [role=tab]').forEach(item=>item.setAttribute('aria-selected',String(item===tab)));$$('.tab').forEach(item=>item.classList.toggle('active',item.id===tab.getAttribute('aria-controls')));}));
+$$('[data-expand]').forEach(button=>button.addEventListener('click',()=>trees[button.dataset.expand]?.expand()));
+$$('[data-collapse]').forEach(button=>button.addEventListener('click',()=>trees[button.dataset.collapse]?.collapse()));
+$('#user-search').addEventListener('input',()=>setSearch(trees.user,$('#user-search').value));
+$('#resource-search').addEventListener('input',()=>setSearch(trees.resource,$('#resource-search').value));
+$('#user-inherited').addEventListener('change',()=>{
+  refreshUserOptions();
+  refreshHighlights();
+  if(selectedResource)renderUserResource(selectedResource);
+});
+$('#user-services').addEventListener('change',refreshUserOptions);
+$('#details-services').addEventListener('change',refreshDetailsOptions);
+$('#resource-services').addEventListener('change',()=>{
+  if(selectedResourceForList)renderResource(selectedResourceForList);
+});
+for(const id of ['memberships-toggle','scopes-toggle'])$('#'+id).addEventListener('click',()=>{
+  const toggle=$('#'+id);setDetailsSection(id,toggle.dataset.count||0,toggle.getAttribute('aria-expanded')!=='true');
+});
+$('#resource-inherited').addEventListener('change',()=>{
+  refreshResourceHighlights();
+  if(selectedResourceForList)renderResource(selectedResourceForList);
+});
+$('#details-filter').addEventListener('input',renderUserDetails);$('#memberships-filter').addEventListener('input',renderUserDetails);$('#group-filter').addEventListener('input',renderGroup);
+let themeToggleCount = 0;
+let randomThemeActive = false;
+const randomThemeProperties = [
+  '--accent', '--accent-bg', '--border', '--muted', '--bg', '--hl', '--hl-border',
+  '--text', '--surface', '--surface-2', '--hover', '--line', '--about', '--about-border',
+  '--notice', '--ok-bg', '--ok', '--eligible-bg', '--eligible', '--active-bg', '--active'
+];
+function randomizeTheme() {
+  const style = document.documentElement.style;
+  const used = new Set(randomThemeProperties.map(property => style.getPropertyValue(property)).filter(Boolean));
+  for (const property of randomThemeProperties) {
+    let value;
+    do {
+      value = '#' + (crypto.getRandomValues(new Uint32Array(1))[0] & 0xffffff).toString(16).padStart(6, '0');
+    } while (used.has(value));
+    used.add(value);
+    style.setProperty(property, value);
+  }
+}
+function setTheme(light) {
+  if (light) delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = 'dark';
+  if (randomThemeActive) document.documentElement.dataset.palette = 'bright';
+  else {
+    delete document.documentElement.dataset.palette;
+    for (const property of randomThemeProperties) document.documentElement.style.removeProperty(property);
+  }
+  $('#theme-toggle').checked = light;
+  $('#theme-label').textContent = randomThemeActive ? '🤪 SURPRISE MODE!' : light ? '☀️ light mode' : '🌙 dark mode';
+  try { localStorage.setItem('ado-access-theme', light ? 'light' : 'dark'); } catch { storageWarning('Theme preference could not be saved in browser storage.'); }
+}
+$('#theme-toggle').addEventListener('change', e => {
+  themeToggleCount = Math.min(themeToggleCount + 1, 3);
+  randomThemeActive = themeToggleCount > 2 && Math.random() < .5;
+  if (randomThemeActive) randomizeTheme();
+  setTheme(e.target.checked);
+});
+try { if (localStorage.getItem('ado-access-theme') === 'light') setTheme(true); } catch { storageWarning('Theme preference could not be read from browser storage.'); }
+$$('[data-help]').forEach(button=>button.addEventListener('click',()=>{
+  const help={
+    user:{title:'Per user access',description:'See where a selected user has access. Select a resource to view access details and sources.',fields:[
+      'Search users: find and select a user by name or principal name.',
+      'Find resource: highlight matching resource names by typing at least four characters.',
+      'Include inherited: include access inherited from a parent scope.',
+      'Include service accounts: include service identities in the user dropdown.']},
+    resource:{title:'Per resource access',description:'See which users and groups have access to a selected resource.',fields:[
+      'Find resource: highlight matching resource names by typing at least four characters.',
+      'Include inherited: include access inherited from a parent scope.',
+      'Include service accounts: show service identities in the Access list.']},
+    details:{title:'Per user details',description:'View a user’s identity, license, memberships and configured assignments. Expand a panel to see its rows.',fields:[
+      'Search users: find and select a user by name or principal name.',
+      'Include service accounts: include service identities in the user dropdown.',
+      'Filter memberships: match group or team names, type, membership relation or path.',
+      'Filter configured assignments: match scopes, sources or permissions.']},
+    groups:{title:'Teams and groups',description:'View a team or group, its members and its configured access.',fields:[
+      'Search teams and groups: find a group or team by name, project, organization or descriptor.',
+      'Filter members: narrow the member list by name or descriptor.']}
+  }[button.dataset.help];
+  $('#help-title').textContent=`Help: ${help.title}`;
+  $('#help-body').replaceChildren(make('p',{text:help.description}),make('ul',{},...help.fields.map(text=>make('li',{text}))));
+  $('#help-dialog').showModal();
+}));
+$$('[data-close]').forEach(button=>button.addEventListener('click',()=>{const target=$('#'+button.dataset.close);if(target.hasAttribute('popover'))target.hidePopover();else target.close();}));
+$('#about-open').addEventListener('click',()=>{
+  $('#help-title').textContent='About';
+  $('#help-body').replaceChildren(make('p',{text:'This thing was vibecoded. Please dont look at the source code, and forgive me for burning down the rainforest...'}));
+  $('#help-dialog').showModal();
+});
+$('#notes-open').addEventListener('click',()=>{renderNotes();$('#notes-dialog').showModal();});
+$('#save-report').addEventListener('click',()=>{const blob=new Blob([REPORT_SOURCE],{type:'text/html'});const url=URL.createObjectURL(blob);const a=make('a',{href:url,download:`AzureDevOpsAccess_${snapshot.metadata.organization.name}_${snapshot.metadata.exportedAtUtc.slice(0,10)}.html`});a.click();URL.revokeObjectURL(url);});
+$('#note-save').addEventListener('click',()=>{const text=$('#note-text').value.trim();if(!text){$('#note-status').textContent='Enter note text before saving.';return;}if(!editingNote)return;notes.set(editingNote.key,{...editingNote,text,updatedAt:new Date().toISOString()});persistNotes();$('#note-dialog').hidePopover();renderNotes();});
+$('#note-delete').addEventListener('click',()=>{if(editingNote)notes.delete(editingNote.key);persistNotes();$('#note-dialog').hidePopover();renderNotes();});
+$('#note-text').addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();$('#note-save').click();}});
+$('#note-dialog').addEventListener('toggle',event=>{
+  if(event.newState==='closed'&&$('#note-dialog').contains(document.activeElement)&&noteReturnFocus?.isConnected)noteReturnFocus.focus();
+});
+document.addEventListener('click',event=>{
+  const principal=event.target.closest('[data-principal]');
+  if(principal&&!principal.closest('.combo')&&principal.tagName!=='BUTTON')openPrincipalNote(model.principals.get(principal.dataset.principal));
+  else if(!event.target.closest('#note-dialog,.combo,[data-principal],#user-inherited,#user-services,#details-services,#resource-inherited,#resource-services'))$('#note-dialog').hidePopover();
+});
+document.addEventListener('mouseup',()=>{
+  const selection=getSelection();
+  if(!selection||selection.isCollapsed)return;
+  const element=node=>node?.nodeType===Node.ELEMENT_NODE?node:node?.parentElement;
+  const start=element(selection.anchorNode)?.closest('[data-principal]');
+  const end=element(selection.focusNode)?.closest('[data-principal]');
+  if(start&&start===end&&!start.closest('.combo'))openPrincipalNote(model.principals.get(start.dataset.principal));
+});
+document.addEventListener('keydown',event=>{
+  const node=event.target.closest('[data-principal]');
+  if(node&&event.key==='Enter'&&!node.closest('.combo')&&node.tagName!=='BUTTON'){
+    event.preventDefault();openPrincipalNote(model.principals.get(node.dataset.principal),true);
+  }else if(event.altKey&&event.key.toLowerCase()==='n'){
+    const tab=$('nav [aria-selected=true]').id;
+    const descriptor=tab==='tab-groups'?selectedGroup:tab==='tab-details'?detailsUser:selectedUser;
+    if(descriptor){event.preventDefault();openPrincipalNote(model.principals.get(descriptor),true);}
+  }else if(event.key==='Escape'&&$('#note-dialog').matches(':popover-open')){$('#note-dialog').hidePopover();event.preventDefault();}
+});
+$('#notes-filter').addEventListener('input',renderNotes);$('#notes-export').addEventListener('click',exportNotes);$('#notes-import').addEventListener('click',()=>$('#notes-file').click());$('#notes-file').addEventListener('change',event=>{if(event.target.files[0])importNotes(event.target.files[0]);event.target.value='';});
+$('#notes-apply-import').addEventListener('click',()=>{const replace=new Set($$('#notes-conflicts [data-replace]:checked').map(input=>input.dataset.replace));for(const item of pendingNotes)if(!notes.has(item.key)||replace.has(item.key))notes.set(item.key,item);pendingNotes=[];persistNotes();renderNotes();$('#notes-review').close();});
+$('#notes-clear').addEventListener('click',()=>{if(confirm('Delete all notes for this organization?')){notes.clear();persistNotes();renderNotes();}});
+$$('[data-resize]').forEach(divider=>{
+  const tab=divider.closest('.tab'),details=tab.querySelector('.details');
+  divider.setAttribute('role','separator');divider.setAttribute('tabindex','0');divider.setAttribute('aria-orientation','vertical');divider.setAttribute('aria-label','Resize information panel');
+  const resize=value=>{
+    const width=Math.max(300,Math.min(tab.getBoundingClientRect().width*.7,value));
+    tab.style.setProperty('--detail-width',`${width}px`);divider.setAttribute('aria-valuenow',String(Math.round(width)));divider.setAttribute('aria-valuetext',`Information panel ${Math.round(width)} pixels wide`);
+  };
+  divider.addEventListener('pointerdown',event=>{
+    const start=event.clientX,width=details.getBoundingClientRect().width,direction=document.documentElement.dataset.palette==='bright'?-1:1;
+    divider.setPointerCapture(event.pointerId);document.body.classList.add('resizing');
+    const move=moveEvent=>resize(width+(start-moveEvent.clientX)*direction);
+    const stop=()=>{divider.removeEventListener('pointermove',move);document.body.classList.remove('resizing');};
+    divider.addEventListener('pointermove',move);divider.addEventListener('pointerup',stop,{once:true});divider.addEventListener('pointercancel',stop,{once:true});
+  });
+  divider.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    const direction=document.documentElement.dataset.palette==='bright'?-1:1;
+    resize(event.key==='Home'?Infinity:event.key==='End'?0:details.getBoundingClientRect().width+direction*(event.key==='ArrowLeft'?24:-24));
+    event.preventDefault();event.stopPropagation();
+  });
+});
+document.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing||document.querySelector('dialog[open]')||document.body.classList.contains('resizing')||event.target.isContentEditable||event.target.closest('input,textarea,select,[role="separator"]'))return;
+  const tabs=$$('nav [role=tab]'),index=tabs.findIndex(tab=>tab.getAttribute('aria-selected')==='true');
+  if(index<0)return;
+  event.preventDefault();const next=tabs[(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length];next.click();next.focus();
+});
+$$('dialog').forEach(dialog=>dialog.classList.add('help'));
+$$('.dialog-head [data-close]').forEach(button=>{button.setAttribute('aria-label',`Close ${button.dataset.close.replace('-dialog','')}`);button.textContent='×';});
+$$('button:not(.about-btn):not(.help-btn):not(.clear):not([role=tab]):not([data-close]):not(.link-button)').forEach(button=>button.classList.add('small'));
+initialize();
+</script>
+</body>
+</html>
