@@ -29,12 +29,38 @@ finally {
     $snapshotStream.Dispose()
 }
 
-if ($snapshot.schemaVersion -ne 2 -or $snapshot.metadata.scope -ne 'organization-project' -or
+$validScope = ($snapshot.schemaVersion -eq 2 -and $snapshot.metadata.scope -eq 'organization-project') -or
+    ($snapshot.schemaVersion -eq 3 -and $snapshot.metadata.scope -eq 'organization-project-repository')
+if (-not $validScope -or
     -not $snapshot.metadata.organization.name -or -not $snapshot.metadata.organization.id) {
     throw 'The snapshot is invalid or uses an unsupported schema version; no report was written.'
 }
-if (@($snapshot.resources | Where-Object kind -NotIn 'organization', 'project').Count) {
-    throw 'Only organization and project nodes are supported; no report was written.'
+$allowedKinds = if ($snapshot.schemaVersion -eq 3) {
+    @('organization', 'project', 'git-repositories', 'repository')
+}
+else {
+    @('organization', 'project')
+}
+if (@($snapshot.resources | Where-Object kind -NotIn $allowedKinds).Count) {
+    throw 'The snapshot contains unsupported resource kinds; no report was written.'
+}
+if (@($snapshot.resources | Group-Object id | Where-Object Count -GT 1).Count) {
+    throw 'The snapshot contains duplicate resource IDs; no report was written.'
+}
+foreach ($resource in $snapshot.resources) {
+    if ($resource.kind -eq 'git-repositories' -and (
+            $resource.id -ne "$($resource.parentId):repos" -or
+            $resource.projectId -ne $resource.parentId -or
+            -not @($snapshot.resources | Where-Object { $_.id -eq $resource.parentId -and $_.kind -eq 'project' }).Count)) {
+        throw 'Invalid All repositories hierarchy; no report was written.'
+    }
+    if ($resource.kind -eq 'repository' -and (
+            -not $resource.nativeId -or $resource.id -ne "$($resource.parentId):$($resource.nativeId)" -or
+            -not @($snapshot.resources | Where-Object {
+                    $_.id -eq $resource.parentId -and $_.kind -eq 'git-repositories' -and $_.projectId -eq $resource.projectId
+                }).Count)) {
+        throw 'Invalid repository hierarchy; no report was written.'
+    }
 }
 foreach ($collection in 'principals', 'memberships', 'resources', 'securityNamespaces', 'securityBindings', 'assignments', 'coverage') {
     if ($null -eq $snapshot[$collection] -or $snapshot[$collection] -isnot [array]) {

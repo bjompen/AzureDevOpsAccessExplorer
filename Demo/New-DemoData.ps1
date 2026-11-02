@@ -11,6 +11,7 @@ $projectId = 'project:delivery'
 $secondProjectId = 'project:research'
 $collectionNamespace = '3e65f728-f8bc-4ecd-8764-7e378b19bfa7'
 $projectNamespace = '52d39943-cb85-4d7f-8fa8-c6baac873819'
+$gitNamespace = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
 $rootToken = '$PROJECT'
 $projectToken = '$PROJECT:vstfs:///Classification/TeamProject/delivery'
 $secondToken = '$PROJECT:vstfs:///Classification/TeamProject/research'
@@ -281,6 +282,72 @@ $assignments = @(
         deny                = 2
     }
 )
+$namespaces += @{
+    id = $gitNamespace
+    name = 'Git Repositories'
+    actions = @(
+        @{ bit = 2; name = 'GenericRead'; displayName = 'Read' }
+        @{ bit = 4; name = 'GenericContribute'; displayName = 'Contribute' }
+        @{ bit = 8; name = 'ForcePush'; displayName = 'Force push' }
+        @{ bit = 16; name = 'CreateBranch'; displayName = 'Create branch' }
+        @{ bit = 8192; name = 'ManagePermissions'; displayName = 'Manage permissions' }
+        @{ bit = 32768; name = 'PullRequestBypassPolicy'; displayName = 'Bypass policies when completing pull requests' }
+        @{ bit = 65536; name = 'AdvancedSecurityRead'; displayName = 'View Advanced Security alerts' }
+    )
+}
+$bindings += @{
+    id = "$gitNamespace|repoV2"; namespaceId = $gitNamespace; resourceId = $orgId
+    token = 'repoV2'; inheritPermissions = $false; aclStatus = 'returned'
+}
+foreach ($project in @($resources | Where-Object kind -EQ 'project')) {
+    $reposId = "$($project.id):repos"
+    $token = "repoV2/$($project.nativeId)"
+    $resources += @{
+        id = $reposId; name = 'Repos'; kind = 'git-repositories'; service = 'repos'
+        parentId = $project.id; projectId = $project.id
+    }
+    $bindings += @{
+        id = "$gitNamespace|$token"; namespaceId = $gitNamespace; resourceId = $reposId
+        token = $token; inheritPermissions = $true; parentBindingId = "$gitNamespace|repoV2"; aclStatus = 'returned'
+    }
+    $assignments += @{
+        resourceId = $reposId; bindingId = "$gitNamespace|$token"; namespaceId = $gitNamespace; token = $token
+        principalDescriptor = if ($project.id -eq $projectId) { 'vssgp.contributors' } else { 'aad.bob' }
+        allow = 22; deny = 0
+    }
+}
+$assignments += @{
+    resourceId = $orgId; bindingId = "$gitNamespace|repoV2"; namespaceId = $gitNamespace; token = 'repoV2'
+    principalDescriptor = 'aad.carol'; allow = 2; deny = 8
+}
+foreach ($repo in @(
+        @{ id = 'app'; name = 'Application'; disabled = $false; inherit = $true; allow = 4; deny = 0 }
+        @{ id = 'restricted'; name = 'Restricted'; disabled = $false; inherit = $true; allow = 65536; deny = 2 }
+        @{ id = 'isolated'; name = 'Isolated'; disabled = $false; inherit = $false; allow = 2; deny = 0 }
+        @{ id = 'archived'; name = 'Archived'; disabled = $true; inherit = $true; allow = 0; deny = 0 }
+    )) {
+    $resourceId = "${projectId}:repos:$($repo.id)"
+    $token = "repoV2/delivery/$($repo.id)"
+    $resources += @{
+        id = $resourceId; nativeId = $repo.id; name = $repo.name; kind = 'repository'
+        parentId = "${projectId}:repos"; projectId = $projectId; isDisabled = $repo.disabled
+        url = "https://dev.azure.com/Contoso-Demo/Delivery/_git/$($repo.name)"
+    }
+    $bindings += @{
+        id = "$gitNamespace|$token"; resourceId = $resourceId; namespaceId = $gitNamespace; token = $token
+        inheritPermissions = $repo.inherit; parentBindingId = "$gitNamespace|repoV2/delivery"; aclStatus = 'returned'
+    }
+    $assignments += @{
+        resourceId = $resourceId; bindingId = "$gitNamespace|$token"; namespaceId = $gitNamespace; token = $token
+        principalDescriptor = 'aad.alice'; allow = $repo.allow; deny = $repo.deny
+        extendedInfo = @{ inheritedAllow = if ($repo.inherit) { 22 } else { 0 } }
+    }
+}
+$assignments += @{
+    resourceId = "${projectId}:repos:restricted"; bindingId = "$gitNamespace|repoV2/delivery/restricted"
+    namespaceId = $gitNamespace; token = 'repoV2/delivery/restricted'
+    principalDescriptor = 'vssgp.team'; allow = 0; deny = 4
+}
 foreach ($assignment in $assignments) {
     $assignment.kind = 'acl'
     $assignment.source = 'synthetic-acl'
@@ -323,15 +390,15 @@ foreach ($binding in $bindings) {
     }
 }
 $snapshot = @{
-    schemaVersion      = 2
+    schemaVersion      = 3
     metadata           = @{
-        scope            = 'organization-project'
+        scope            = 'organization-project-repository'
         exportId         = 'synthetic-org-project-demo'
         organization     = @{
             name = 'Contoso-Demo'
             id   = 'demo-org'
         }
-        exportedAtUtc    = '2026-10-24T12:00:00Z'
+        exportedAtUtc    = '2026-10-28T12:00:00Z'
         collectionStatus = 'complete'
         synthetic        = $true
     }

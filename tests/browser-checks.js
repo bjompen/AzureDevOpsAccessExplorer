@@ -27,12 +27,12 @@ async function runReportBrowserChecks() {
   const choose = value => { type(value); key(input, 'ArrowDown'); key(input, 'Enter'); };
   const treeIds = ids();
   const originalRows = rows();
-  assert(rows().length === 13, 'complete tree has thirteen nodes before selection');
+  assert(rows().length === 17, 'complete tree includes organization, projects, services and four repositories');
   choose('alice');
   assert(query('#user-card').textContent.includes('Alice'), 'keyboard selection updates user automatically');
   assert(ids() === treeIds && rows().every((item, index) => item === originalRows[index]), 'user selection retains every original tree row');
   assert(row('project:delivery:repos').classList.contains('hit'), 'Basic private Repos is highlighted');
-  row('project:delivery:repos').click();
+  row('project:delivery:pipelines').click();
   assert(!query('#user-access').textContent.includes('Basic')&&query('#user-card').textContent.includes('Basic'), 'license name appears in user card only, not resource Access box');
   assert(![...query('#user-access').querySelectorAll('dt')].some(item=>item.textContent.startsWith('License')), 'Access box omits license name/source/assignment fields');
   choose('bob');
@@ -42,7 +42,7 @@ async function runReportBrowserChecks() {
   assert(row('project:delivery:boards').classList.contains('hit'), 'Limited Boards highlighted');
   assert(!row('project:delivery:test-plans').classList.contains('hit'), 'denied Test Plans not highlighted');
   assert(row('project:research:repos').classList.contains('hit'), 'public Stakeholder Repos highlighted');
-  assert(query('#user-access').textContent.includes('Denied'), 'retained selection updates denied access details');
+  assert(query('#user-access').textContent.includes('Limited'), 'retained selection updates limited access details');
   query('[data-collapse="user"]').click();
   assert(getComputedStyle(row('project:delivery').querySelector('.desc-notice')).display !== 'none', 'collapsed project displays accessible-descendant notice');
   assert(getComputedStyle(row('organization:Contoso-Demo').querySelector('.desc-notice')).display !== 'none', 'collapsed organization displays accessible-descendant notice');
@@ -127,7 +127,7 @@ async function runReportBrowserChecks() {
   assert(query('#group-combo .list').textContent.includes('[Team]'), 'teams retain group label');
   query('#group-picker').blur();
   query('#tab-resource').click();
-  document.querySelector('#resource-tree [data-resource="project:delivery:repos"]').click();
+  document.querySelector('#resource-tree [data-resource="project:delivery:test-plans"]').click();
   assert(query('#resource-access').textContent.includes('Alice') && !query('#resource-access').textContent.includes('Bob'), 'resource access evaluates each user license');
   query('#tab-user').click();
   choose('bob');
@@ -239,7 +239,113 @@ async function runReportBrowserChecks() {
   passed.push(...runResourceServiceAccountBrowserChecks());
   passed.push(...runHelpAndGroupLabelsBrowserChecks());
   passed.push(...runOrganizationChipsBrowserChecks());
+  passed.push(...await runGitBrowserChecks());
   return {passed: passed.length, checks: passed};
+}
+
+async function runGitBrowserChecks(){
+  const checks=[],assert=(value,label)=>{if(!value)throw new Error(label);checks.push(label);};
+  const q=s=>document.querySelector(s),original=model,oldUser=selectedUser,oldDetails=detailsUser,oldGroup=selectedGroup,oldResource=selectedResource,oldList=selectedResourceForList;
+  const repos='project:delivery:repos',app=`${repos}:app`,ns='2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87';
+  const inherited=q('#user-inherited'),resourceInherited=q('#resource-inherited'),services=q('#resource-services');
+  const actionRow=(host,name)=>[...host.querySelectorAll('tbody tr')].find(row=>row.cells[0]?.textContent===name);
+  const change=(node,value)=>{node.checked=value;node.dispatchEvent(new Event('change'));};
+  try{
+    change(inherited,true);change(resourceInherited,true);q('#tab-user').click();selectUser('aad.alice');
+    const tree=q(`#user-tree [data-resource="${repos}"]`);
+    assert(tree.parentElement.querySelectorAll(':scope > ul > li').length===4,'Git repositories appear immediately below Repos');
+    q(`#user-tree [data-resource="${app}"]`).click();
+    const host=q('#user-access');
+    assert(host.querySelectorAll('tbody tr').length===model.namespaces.get(ns).actions.length,'user Git table contains every returned action');
+    assert(actionRow(host,'Read').cells[1].textContent==='Allow'&&actionRow(host,'View Advanced Security alerts').cells[1].textContent==='Not set','Git table shows Allow and Not set separately');
+    assert(actionRow(host,'Read').cells[2].textContent==='Inherited scope','Git permission table retains concise origin information');
+    assert(host.querySelectorAll('thead th').length===3&&!host.textContent.includes('Granted/denied through')&&!host.textContent.includes('Delivery Team'),'Git table omits path detail column while model retains source paths');
+    assert(host.querySelectorAll('.notice').length===0,'Git permission details hide verbose unverified notice paragraphs');
+    assert(host.textContent.includes('Access')&&host.textContent.includes('License restriction')&&!host.textContent.includes('Project prerequisite'),'Git prerequisites use the concise Access label');
+    const info=q('#user-access-info');
+    assert(!info.hidden&&info.title==='Effective access depends on inheritance.'&&info.getAttribute('aria-label')===info.title,'repository Access title has the inheritance information icon');
+    q('#user-search').value='Application';q('#user-search').dispatchEvent(new Event('input'));
+    assert(q(`#user-tree [data-resource="${app}"]`).classList.contains('search'),'repository names participate in tree search');
+    q('#user-search').value='';q('#user-search').dispatchEvent(new Event('input'));
+    q(`#user-tree [data-resource="project:delivery:pipelines"]`).click();
+    assert(q('#user-access-info').hidden,'information icon is absent for non-repository scopes');
+    q(`#user-tree [data-resource="${app}"]`).click();
+    change(inherited,false);
+    assert(actionRow(host,'Read').cells[1].textContent==='Allow'&&actionRow(host,'Read').cells[2].textContent==='—','direct-only filter never changes effective Git Read and filters origin evidence');
+    assert(!q(`#user-tree [data-resource="${app}"]`).classList.contains('hit'),'direct-only user highlight excludes ancestor-only Read evidence');
+    change(inherited,true);
+    q(`#user-tree [data-resource="${repos}:restricted"]`).click();
+    assert(actionRow(host,'Read').cells[1].textContent==='Deny'&&actionRow(host,'View Advanced Security alerts').cells[1].textContent==='Allow','deny Read does not erase non-read Allow');
+    q(`#user-tree [data-resource="${repos}:archived"]`).click();
+    assert(actionRow(host,'Read').cells[1].textContent==='Allow'&&host.textContent.includes('Disabled'),'disabled repository keeps ACL Allow visible');
+    q('#tab-resource').click();renderResource(model.resources.get(`${repos}:restricted`));
+    const principal=q('#resource-access [data-principal="aad.alice"]');
+    assert(principal&&principal.closest('tr').textContent.includes('ACL Read: Deny'),'resource list includes Git denied principal');
+    const detail=principal.closest('tr').querySelector('details');detail.open=true;await new Promise(resolve=>setTimeout(resolve,10));
+    assert(actionRow(detail,'Read').cells[1].textContent==='Deny','per-principal inline permission expansion uses shared evaluator');
+    const outer=q('#resource-access > table');
+    assert(outer.querySelectorAll(':scope > thead th').length===5,'nested permission table does not corrupt summary header');
+    outer.querySelector('th button').click();
+    assert(outer.querySelector('th').getAttribute('aria-sort')==='ascending','resource summary sorting works with expanded Git breakdown');
+    const data=structuredClone(model.snapshot),binding=data.securityBindings.find(b=>b.resourceId===app&&b.namespaceId===ns),svc='svc.git-browser';
+    data.principals.push({kind:'user',descriptor:svc,displayName:'Git service user',accessLevel:structuredClone(data.principals.find(p=>p.descriptor==='aad.alice').accessLevel)});
+    data.assignments.push({kind:'project-entitlement',resourceId:'project:delivery',principalDescriptor:svc});
+    data.assignments.push({kind:'acl',resourceId:app,bindingId:binding.id,namespaceId:ns,token:binding.token,principalDescriptor:svc,allow:2,deny:0});
+    model=AccessExplorerModel.indexSnapshot(data);change(services,false);renderResource(model.resources.get(app));
+    assert(!q('#resource-access [data-principal="svc.git-browser"]'),'Git resource list respects service-account exclusion');
+    change(services,true);
+    assert(q('#resource-access [data-principal="svc.git-browser"]'),'Git resource list includes service account when enabled');
+    const claimDescriptor='Microsoft.IdentityModel.Claims.ClaimsIdentity;tenant\\alice@example.test';
+    const alicePrincipal=data.principals.find(p=>p.descriptor==='aad.alice');
+    alicePrincipal.mailAddress='alice@example.test';alicePrincipal.principalName='alice@example.test';
+    data.assignments.push({kind:'acl',resourceId:app,bindingId:binding.id,namespaceId:ns,token:binding.token,
+      principalDescriptor:claimDescriptor,allow:2,deny:0});
+    model=AccessExplorerModel.indexSnapshot(data);renderResource(model.resources.get(app));
+    const aliceButtons=[...q('#resource-access').querySelectorAll('button[data-principal="aad.alice"]')];
+    assert(aliceButtons.length===2&&aliceButtons.every(button=>button.textContent==='Alice Adams')&&
+      !q('#resource-access').textContent.includes(claimDescriptor),'repository access resolves an exact claims email to the user display name');
+    const claimButton=aliceButtons.at(-1);
+    claimButton.click();
+    assert(selectedUser==='aad.alice'&&q('#tab-user').getAttribute('aria-selected')==='true','resolved repository principal links to the matching user');
+    const parent=data.securityBindings.find(b=>b.resourceId===repos&&b.namespaceId===ns);
+    for(const [scope,identity,allow,deny] of [[parent,'vssgp.contributors',0,8],[binding,'aad.alice',8,0],[parent,'aad.alice',0,16],[binding,'aad.alice',16,0]]){
+      data.assignments.push({kind:'acl',resourceId:scope.resourceId,bindingId:scope.id,namespaceId:ns,token:scope.token,principalDescriptor:identity,allow,deny});
+    }
+    model=AccessExplorerModel.indexSnapshot(data);renderUserResource(model.resources.get(app));
+    assert(actionRow(host,'Force push').cells[1].textContent==='Deny','browser keeps another group Deny over child direct Allow');
+    assert(actionRow(host,'Create branch').cells[1].textContent==='Allow','browser applies same-identity child override per bit');
+    change(inherited,false);
+    assert(actionRow(host,'Force push').cells[1].textContent==='Deny','hiding inherited Deny evidence does not remove its effective result');
+    change(inherited,true);
+    const alice=data.principals.find(p=>p.descriptor==='aad.alice'),license=alice.accessLevel;
+    alice.accessLevel=null;model=AccessExplorerModel.indexSnapshot(data);selectUser('aad.alice');q(`#user-tree [data-resource="${app}"]`).click();
+    assert(q(`#user-tree [data-resource="${app}"]`).classList.contains('hit'),'unverified license preserves configured Git Read highlight');
+    renderResource(model.resources.get(app));
+    assert(q('#resource-access [data-principal="aad.alice"]').closest('tr').textContent.includes('license unverified'),'Git resource summary visibly identifies unverified user license');
+    alice.accessLevel={...license,accountLicenseType:'stakeholder'};model=AccessExplorerModel.indexSnapshot(data);selectUser('aad.alice');
+    assert(!q(`#user-tree [data-resource="${app}"]`).classList.contains('hit')&&actionRow(host,'Read').cells[1].textContent==='Allow','explicit license denial removes highlight without hiding Git ACL Allow');
+    alice.accessLevel=license;model=AccessExplorerModel.indexSnapshot(data);
+    detailsUser='aad.alice';renderUserDetails();q('#tab-details').click();q('#scopes-toggle').click();
+    q('#details-filter').value='Application';q('#details-filter').dispatchEvent(new Event('input'));
+    assert(q('#scopes-results tbody').rows.length>0&&q('#scopes-results').textContent.includes('Contribute'),'details include filterable repository assignments');
+    selectGroup('vssgp.contributors');q('#tab-groups').click();
+    assert(q('#group-card').textContent.includes('Git configured permissions')&&q('#group-card').textContent.includes('Read'),'group card links Git permission scopes');
+    const legacy=structuredClone(original.snapshot);legacy.schemaVersion=2;legacy.metadata.scope='organization-project';
+    legacy.resources=legacy.resources.filter(r=>['organization','project'].includes(r.kind));
+    legacy.securityNamespaces=legacy.securityNamespaces.filter(n=>n.id!==ns);
+    legacy.securityBindings=legacy.securityBindings.filter(b=>b.namespaceId!==ns);
+    legacy.assignments=legacy.assignments.filter(a=>a.namespaceId!==ns);
+    model=AccessExplorerModel.indexSnapshot(legacy);selectUser('aad.alice');renderUserResource(model.resources.get(repos));
+    assert(q('#user-access').textContent.includes('Git permissions were not collected')&&!q('#user-access table'),'legacy user Git scope asks for new export without fabricated permissions');
+    renderResource(model.resources.get(repos));
+    assert(q('#resource-access').textContent.includes('Re-export')&&!q('#resource-access table'),'legacy resource Git scope asks for new export');
+    assert([...model.resources.values()].every(r=>r.kind!=='repository'),'legacy snapshot does not invent repositories');
+    return checks;
+  }finally{
+    model=original;change(inherited,true);change(resourceInherited,true);change(services,false);
+    detailsUser=oldDetails;renderUserDetails();selectGroup(oldGroup);selectedResource=oldResource;selectUser(oldUser);
+    if(oldList)renderResource(oldList);q('#note-dialog').hidePopover();q('#tab-user').click();
+  }
 }
 
 function runOrganizationChipsBrowserChecks(){
@@ -502,7 +608,7 @@ function runUnverifiedLicenseBrowserChecks() {
     q('#user-picker').focus();q('#user-picker').dispatchEvent(new FocusEvent('focus'));
     assert(q('#user-combo .list').textContent.includes('Alice'),'pending eligible user remains in access picker');
     q('#user-picker').blur();
-    for(const id of [org,project,`${project}:repos`,`${project}:test-plans`])
+    for(const id of [org,project,`${project}:pipelines`,`${project}:test-plans`])
       assert(document.querySelector(`#user-tree [data-resource="${id}"]`).classList.contains('hit'),`unverified license preserves configured highlight ${id}`);
     renderUserResource(model.resources.get(project));
     assert(q('#user-access').textContent.includes('license unverified')&&q('#user-access').textContent.includes('Subscription will be validated'),'Access details clearly flag unverified license with status message');
@@ -612,7 +718,7 @@ function runIdentityBrowserChecks() {
     data.assignments.push({...rootAssignment,principalDescriptor:'vssgp.ancestor',allow:1,deny:0});
     model=AccessExplorerModel.indexSnapshot(data);
     q('#user-inherited').checked=true;refreshUserOptions();selectUser('aad.alice');
-    assert(row('project:delivery').classList.contains('hit')&&row('project:delivery:repos').classList.contains('hit'),'legacy group ACL highlights project and categories through nested membership');
+    assert(row('project:delivery').classList.contains('hit')&&row('project:delivery:pipelines').classList.contains('hit'),'legacy group ACL highlights project and categories through nested membership');
     row('project:delivery').click();
     assert(q('#user-access').textContent.includes('Contributors')&&!q('#user-access').textContent.includes('Microsoft.TeamFoundation.Identity;'),'grant details use canonical group name instead of legacy descriptor');
     data.memberships.push({memberDescriptor:'aad.alice',containerDescriptor:graph});
@@ -661,16 +767,16 @@ function runResourceHighlightBrowserChecks() {
   const change=checked=>{toggle.checked=checked;toggle.dispatchEvent(new Event('change'));};
   try {
     q('#tab-resource').click();change(true);
-    assert(row('project:delivery:repos').classList.contains('hit'),'checked resource tree highlights inherited service grants');
-    row('project:delivery:repos').click();
+    assert(row('project:delivery:pipelines').classList.contains('hit'),'checked resource tree highlights inherited service grants');
+    row('project:delivery:pipelines').click();
     openPrincipalNote(model.principals.get('aad.alice'));
     q('#note-text').value='Resource toggle draft';
     toggle.focus();change(false);
     assert(document.activeElement===toggle&&q('#note-dialog').matches(':popover-open')&&q('#note-text').value==='Resource toggle draft','resource highlight refresh preserves checkbox focus and note draft');
-    assert(selectedResourceForList.id==='project:delivery:repos'&&row('project:delivery:repos').classList.contains('selected'),'resource highlight refresh preserves selected level');
+    assert(selectedResourceForList.id==='project:delivery:pipelines'&&row('project:delivery:pipelines').classList.contains('selected'),'resource highlight refresh preserves selected level');
     assert(q('#resource-access').textContent.includes('No direct access'),'same resource toggle refreshes access list');
     assert(row('project:delivery').classList.contains('hit')&&row('project:research').classList.contains('hit'),'unchecked resource highlights exact group and direct-user scopes');
-    assert(!row('project:delivery:repos').classList.contains('hit')&&row('project:delivery:repos').dataset.access==='None','unchecked resource excludes locally derived services');
+    assert(!row('project:delivery:pipelines').classList.contains('hit')&&row('project:delivery:pipelines').dataset.access==='None','unchecked resource excludes locally derived services');
     assert(nodes.every((node,index)=>node===document.querySelectorAll('#resource-tree .row')[index]),'resource tree remains complete with stable rows');
     const highlights=()=>[...document.querySelectorAll('#resource-tree .row')].map(node=>node.dataset.access).join('|');
     const before=highlights();
@@ -682,6 +788,7 @@ function runResourceHighlightBrowserChecks() {
     q('#note-dialog').hidePopover();
     const data=structuredClone(original.snapshot);
     data.memberships=[];
+    data.assignments=data.assignments.filter(item=>item.namespaceId!=='2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87');
     model=AccessExplorerModel.indexSnapshot(data);change(false);
     assert(row('project:delivery').classList.contains('hit'),'memberless configured group still highlights exact scope');
     data.assignments=data.assignments.filter(item=>item.resourceId!=='project:delivery');
@@ -728,35 +835,35 @@ async function runInheritanceBrowserChecks() {
   try {
     assert(userToggle.checked&&resourceToggle.checked,'both Include inherited controls default checked independently');
     query('#tab-user').click();selectUser('aad.alice');
-    row('project:delivery:repos').click();
+    row('project:delivery:pipelines').click();
     assert(query('#user-access').textContent.includes('Allowed'),'checked inheritance preserves service access details');
     query('[data-collapse="user"]').click();
     openPrincipalNote(model.principals.get('aad.alice'));
     query('#note-text').value='Unchanged draft';
     userToggle.focus();change(userToggle,false);
     assert(document.activeElement===userToggle,'user inheritance toggle retains focus');
-    assert(selectedUser==='aad.alice'&&selectedResource.id==='project:delivery:repos','user toggle retains principal and selected resource');
+    assert(selectedUser==='aad.alice'&&selectedResource.id==='project:delivery:pipelines','user toggle retains principal and selected resource');
     assert(query('#note-dialog').matches(':popover-open')&&query('#note-text').value==='Unchanged draft','inheritance toggle preserves note popup draft');
     assert(JSON.stringify([...notes.values()])===originalNotes,'inheritance toggle never mutates saved notes');
     assert(query('#user-picker').value.includes('Alice'),'user toggle retains autocomplete selection');
     assert(rows.every((item,index)=>item===document.querySelectorAll('#user-tree .row')[index]),'inheritance toggle retains complete tree DOM');
     assert(row('project:delivery').classList.contains('hit'),'direct-only user highlights nested team group grant at project');
-    assert(!row('project:delivery:repos').classList.contains('hit'),'direct-only user does not highlight derived service');
+    assert(!row('project:delivery:pipelines').classList.contains('hit'),'direct-only user does not highlight derived service');
     assert(query('#user-access').textContent.includes('No direct view access was returned at this level'),'direct-only details explain no exact-scope service assignment');
-    assert(!row('project:delivery').classList.contains('has-descendant'),'collapsed project notice clears when only service grants were below');
+    assert(row('project:delivery').classList.contains('has-descendant'),'collapsed project notice retains exact Git grants below');
     assert(row('organization:Contoso-Demo').classList.contains('has-descendant'),'collapsed organization retains notice for exact project grant below');
     assert(resourceToggle.checked,'per-user toggle does not change resource inheritance option');
     row('project:delivery').click();
     assert(query('#user-access').textContent.includes('Contributors')&&query('#user-access').textContent.includes('Delivery Team'),'direct-only project details keep nested group route');
     query('#note-dialog').hidePopover();
     query('#tab-resource').click();
-    resourceRow('project:delivery:repos').click();
+    resourceRow('project:delivery:pipelines').click();
     assert(query('#resource-access').textContent.includes('Alice'),'resource checked mode still lists licensed inherited service users');
     resourceToggle.focus();change(resourceToggle,false);
     assert(document.activeElement===resourceToggle,'resource inheritance toggle retains focus');
     assert(query('#resource-access').textContent.includes('No direct access returned at this level.')&&!query('#resource-access table'),'resource direct-only service list has explicit empty state');
     assert(!userToggle.checked,'per-resource toggle does not change user inheritance option');
-    assert(selectedResourceForList.id==='project:delivery:repos','resource toggle retains selected resource');
+    assert(selectedResourceForList.id==='project:delivery:pipelines','resource toggle retains selected resource');
     resourceRow('project:delivery').click();
     const list=query('#resource-access');
     assert(list.textContent.includes('Alice')&&list.textContent.includes('Contributors')&&list.textContent.includes('Delivery Team'),'resource direct-only list retains users and nested team/group source rows');
@@ -769,7 +876,7 @@ async function runInheritanceBrowserChecks() {
     detailsUser='aad.alice';renderUserDetails();
     const details=query('#details-table').textContent;
     query('#tab-user').click();change(userToggle,true);
-    assert(row('project:delivery:repos').classList.contains('hit')&&row('project:delivery').classList.contains('has-descendant'),'restoring inheritance restores category highlights and collapsed notice');
+    assert(row('project:delivery:pipelines').classList.contains('hit')&&row('project:delivery').classList.contains('has-descendant'),'restoring inheritance restores category highlights and collapsed notice');
     query('#tab-details').click();renderUserDetails();
     assert(query('#details-table').textContent===details,'user details assignments unaffected by either inheritance filter');
     const data=structuredClone(originalModel.snapshot);
@@ -860,7 +967,7 @@ async function runPrincipalNoteBrowserChecks() {
     query('#resource-tree [data-resource="project:delivery"]').click();
     assert(query(`#resource-access [data-principal="${alice.descriptor}"]`).classList.contains('has-note'),'resource user list highlights same name note');
     popup.hidePopover();
-    query('#resource-tree [data-resource="project:delivery:repos"]').click();
+    query('#resource-tree [data-resource="project:delivery:pipelines"]').click();
     assert(!popup.matches(':popover-open'),'resource selection does not open principal popup');
     query('#tab-details').click();
     choose('#details-user','alice');

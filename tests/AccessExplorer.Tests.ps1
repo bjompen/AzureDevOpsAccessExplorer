@@ -131,7 +131,7 @@ Describe 'REST fallback pagination and failures' {
     }
 }
 
-Describe 'Organization and project export only' {
+Describe 'Organization, project and repository export' {
     BeforeEach {
         $script:uris = [System.Collections.Generic.List[string]]::new()
         $script:denyAcl = $false
@@ -267,8 +267,12 @@ Describe 'Organization and project export only' {
                                 )
                             }
                             @{
-                                namespaceId = 'irrelevant-ns'
+                                namespaceId = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
                                 name        = 'Git Repositories'
+                                actions     = @(
+                                    @{ bit = 2; name = 'GenericRead'; displayName = 'Read' }
+                                    @{ bit = 65536; name = 'AdvancedSecurityRead'; displayName = 'View Advanced Security alerts' }
+                                )
                             }
                         )
                     }
@@ -299,6 +303,13 @@ Describe 'Organization and project export only' {
                             }
                         )
                     }
+                }
+                '/p1/_apis/git/repositories\?includeHidden=false&api-version=7.1$' {
+                    return @{ value = @(
+                            @{ id = 'r1'; name = 'App'; webUrl = 'https://dev.azure.com/demo-org/Delivery/_git/App'; isDisabled = $false }
+                            @{ id = 'r2'; name = 'Disabled'; isDisabled = $true }
+                            @{ id = 'hidden'; name = 'Delivery.wiki'; isHidden = $true }
+                        ) }
                 }
                 '/_apis/graph/descriptors/p1\?' {
                     return @{ value = 'scp.p1' }
@@ -375,22 +386,29 @@ Describe 'Organization and project export only' {
         }
     }
 
-    It 'uses ADOPS getters, writes only organization/project nodes, and retains real ACL and membership evidence' {
+    It 'uses ADOPS and retains exact Git scopes, ordinary repositories, actions and membership evidence' {
         $snapshotPath = Export-AzureDevOpsAccess -Organization 'demo-org' -OutputPath $TestDrive
         $snapshot = ReadTestSnapshot -Path $snapshotPath
-        $snapshot.schemaVersion | Should -Be 2
-        $snapshot.metadata.scope | Should -Be 'organization-project'
+        $snapshot.schemaVersion | Should -Be 3
+        $snapshot.metadata.scope | Should -Be 'organization-project-repository'
         ($snapshot.resources | Where-Object kind -EQ 'project').visibility | Should -Be 'private'
-        $snapshot.resources.Count | Should -Be 2
-        @($snapshot.resources | Where-Object kind -NotIn 'organization', 'project').Count | Should -Be 0
-        $snapshot.securityNamespaces.Count | Should -Be 2
-        $snapshot.securityBindings.Count | Should -Be 3
+        $snapshot.resources.Count | Should -Be 5
+        @($snapshot.resources | Where-Object kind -EQ 'repository').Count | Should -Be 2
+        ($snapshot.resources | Where-Object nativeId -EQ 'r2').isDisabled | Should -BeTrue
+        ($snapshot.resources | Where-Object nativeId -EQ 'r1').url | Should -Be 'https://dev.azure.com/demo-org/Delivery/_git/App'
+        $snapshot.securityNamespaces.Count | Should -Be 3
+        $snapshot.securityBindings.Count | Should -Be 7
+        $gitBindings = @($snapshot.securityBindings | Where-Object namespaceId -EQ '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87')
+        $gitBindings.token | Should -Be @('repoV2', 'repoV2/p1', 'repoV2/p1/r1', 'repoV2/p1/r2')
+        $gitBindings[1].parentBindingId | Should -Be "$($gitBindings[0].id)"
+        $gitBindings[2].parentBindingId | Should -Be "$($gitBindings[1].id)"
+        ($snapshot.securityNamespaces | Where-Object name -EQ 'Git Repositories').actions.name | Should -Contain 'AdvancedSecurityRead'
         $projectAccess = $snapshot.assignments | Where-Object kind -EQ 'project-entitlement'
         $projectAccess.resourceId | Should -Be 'project:p1'
         $projectAccess.groupName | Should -Be 'Contributors'
         $projectAccess.inherited | Should -Be 'inherited'
         $acls = @($snapshot.assignments | Where-Object kind -EQ 'acl')
-        $acls.Count | Should -Be 3
+        $acls.Count | Should -Be 7
         @($acls | Where-Object principalDescriptor -NE 'vssgp.contributors').Count | Should -Be 0
         $acls[0].reportedDescriptor | Should -Be 'legacy;contributors'
         $acls[0].extendedInfo.effectiveAllow | Should -Be 1
@@ -410,7 +428,10 @@ Describe 'Organization and project export only' {
         @($snapshot.assignments | Where-Object kind -EQ 'scope-membership').Count | Should -Be 2
         ($snapshot.coverage | Where-Object scope -EQ 'organization.projects').status | Should -Be 'partial'
         ($snapshot.coverage | Where-Object scope -EQ 'organization.memberships').status | Should -Be 'partial'
-        $script:uris -join "`n" | Should -Not -Match '/(git|pipelines|build|release|packaging|distributedtask|wit|testplan|work)/'
+        $script:uris -join "`n" | Should -Not -Match '/(pipelines|build|release|packaging|distributedtask|wit|testplan|work)/|recurse=true|/refs|/items|/commits'
+        @($script:uris | Where-Object { $_ -match '/git/repositories\?' }).Count | Should -Be 1
+        $script:uris -join "`n" | Should -Match '/git/repositories\?includeHidden=false&api-version=7.1'
+        @($script:uris | Where-Object { $_ -match '/accesscontrollists/' -and $_ -notmatch 'includeExtendedInfo=true&recurse=false' }).Count | Should -Be 0
         $decodedUris = $script:uris | ForEach-Object {
             [Uri]::UnescapeDataString($_)
         }
@@ -492,12 +513,12 @@ Describe 'Organization and project export only' {
                 $stream.Dispose()
             }
             $snapshot.principals.Count | Should -Be 4
-            $snapshot.assignments.Count | Should -Be 10
+            $snapshot.assignments.Count | Should -Be 14
             ($snapshot.principals | Where-Object descriptor -EQ 'aad.alice').accessLevel.accountLicenseType |
                 Should -Be 'express'
             ($snapshot.assignments | Where-Object kind -EQ 'project-entitlement').groupName |
                 Should -Be 'Contributors'
-            @($snapshot.assignments | Where-Object kind -EQ 'acl').Count | Should -Be 3
+            @($snapshot.assignments | Where-Object kind -EQ 'acl').Count | Should -Be 7
         }
         Should -Invoke Get-ADOPSUser -Times 1 -Exactly
         Should -Invoke Get-ADOPSProject -Times 1 -Exactly
@@ -537,6 +558,7 @@ Describe 'Organization and project export only' {
                         inheritPermissions = $false
                         acesDictionary     = @{}
                     }
+
                 )
             }
         } -ParameterFilter {
@@ -545,6 +567,65 @@ Describe 'Organization and project export only' {
         {
             Export-AzureDevOpsAccess -Organization 'demo-org' -OutputPath $TestDrive
         } | Should -Throw '*did not match*'
+    }
+
+    It 'keeps All repositories when the repository inventory is empty' {
+        Mock Invoke-ADOPSRestMethod { @{ value = @() } } -ParameterFilter { $Uri -match '/git/repositories\?' }
+        $snapshot = ReadTestSnapshot (Export-AzureDevOpsAccess -Organization 'demo-org' -OutputPath $TestDrive)
+        @($snapshot.resources | Where-Object kind -EQ 'git-repositories').Count | Should -Be 1
+        @($snapshot.resources | Where-Object kind -EQ 'repository').Count | Should -Be 0
+        @($snapshot.securityBindings | Where-Object namespaceId -EQ '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87').Count | Should -Be 2
+    }
+
+    It 'retains repository inventory but records unavailable Git namespace evidence exactly once' {
+        $response = Invoke-ADOPSRestMethod -Uri 'https://dev.azure.com/demo-org/_apis/securitynamespaces?api-version=7.1'
+        $script:namespacesWithoutGit = @($response.value | Where-Object namespaceId -NE '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87')
+        Mock Invoke-ADOPSRestMethod { @{ value = $script:namespacesWithoutGit } } -ParameterFilter { $Uri -match '/_apis/securitynamespaces\?' }
+        $snapshot = ReadTestSnapshot (Export-AzureDevOpsAccess -Organization 'demo-org' -OutputPath $TestDrive)
+        @($snapshot.resources | Where-Object kind -EQ 'repository').Count | Should -Be 2
+        @($snapshot.securityBindings | Where-Object namespaceId -EQ '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87').Count | Should -Be 0
+        @($snapshot.coverage | Where-Object scope -EQ 'permissions.Git').Count | Should -Be 1
+        ($snapshot.coverage | Where-Object scope -EQ 'permissions.Git').status | Should -Be 'unsupported'
+    }
+
+    It 'preserves returned Git token casing while keeping stable binding ancestry' {
+        Mock Invoke-ADOPSRestMethod {
+            $token = [Uri]::UnescapeDataString(($Uri -split 'token=')[1]).ToUpperInvariant()
+            @{ value = @(@{ token = $token; inheritPermissions = $true; acesDictionary = @{} }) }
+        } -ParameterFilter { $Uri -match '/accesscontrollists/2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87' }
+        $snapshot = ReadTestSnapshot (Export-AzureDevOpsAccess -Organization 'demo-org' -OutputPath $TestDrive)
+        $git = @($snapshot.securityBindings | Where-Object namespaceId -EQ '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87')
+        $git[1].token | Should -BeExactly 'REPOV2/P1'
+        $git[1].parentBindingId | Should -BeExactly $git[0].id
+        $git[2].parentBindingId | Should -BeExactly $git[1].id
+    }
+
+    It 'retains stable empty Git bindings without inventing returned inheritance flags' {
+        Mock Invoke-ADOPSRestMethod { @{ value = @() } } -ParameterFilter {
+            $Uri -match '/accesscontrollists/2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
+        }
+        $snapshot = ReadTestSnapshot (Export-AzureDevOpsAccess -Organization 'demo-org' -OutputPath $TestDrive)
+        $git = @($snapshot.securityBindings | Where-Object namespaceId -EQ '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87')
+        $git.Count | Should -Be 4
+        @($git | Where-Object aclStatus -NE 'empty').Count | Should -Be 0
+        @($git | Where-Object { $null -ne $_.inheritPermissions }).Count | Should -Be 0
+        $git[2].parentBindingId | Should -Be $git[1].id
+    }
+
+    It 'fails repository inventory or Git ACL collection without replacing existing output' -TestCases @(
+        @{ Endpoint = '/p1/_apis/git/repositories' }
+        @{ Endpoint = '/accesscontrollists/2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87' }
+    ) {
+        param($Endpoint)
+        $script:failedEndpoint = $Endpoint
+        Mock Invoke-ADOPSRestMethod { throw 'HTTP 403 Git collection' } -ParameterFilter { $Uri.Contains($script:failedEndpoint) }
+        $path = Join-Path $TestDrive 'AzureDevOpsAccess.json.gz'
+        $jsonPath = Join-Path $TestDrive 'AzureDevOpsAccess.json'
+        [System.IO.File]::WriteAllText($path, 'existing gzip')
+        [System.IO.File]::WriteAllText($jsonPath, 'existing json')
+        { Export-AzureDevOpsAccess -Organization 'demo-org' -OutputPath $TestDrive -IncludeJson } | Should -Throw '*HTTP 403 Git*'
+        [System.IO.File]::ReadAllText($path) | Should -Be 'existing gzip'
+        [System.IO.File]::ReadAllText($jsonPath) | Should -Be 'existing json'
     }
 
     It 'rejects a URL instead of guessing the organization' {
@@ -556,6 +637,63 @@ Describe 'Organization and project export only' {
 }
 
 Describe 'Dependency loading and offline operation' {
+    BeforeAll {
+        function WriteTestSnapshot {
+            param([object]$Snapshot, [string]$Path)
+            $file = [System.IO.File]::Create($Path)
+            $gzip = [System.IO.Compression.GZipStream]::new($file, [System.IO.Compression.CompressionLevel]::Optimal)
+            try {
+                $bytes = [System.Text.Encoding]::UTF8.GetBytes(($Snapshot | ConvertTo-Json -Depth 100 -Compress))
+                $gzip.Write($bytes, 0, $bytes.Length)
+            }
+            finally {
+                $gzip.Dispose()
+                $file.Dispose()
+            }
+        }
+    }
+
+    It 'rebuilds schema-2 snapshots without changing their embedded bytes' {
+        $snapshot = ReadTestSnapshot (Join-Path $PSScriptRoot '..\Demo\AzureDevOpsAccess.json.gz')
+        $snapshot.schemaVersion = 2
+        $snapshot.metadata.scope = 'organization-project'
+        $snapshot.resources = @($snapshot.resources | Where-Object kind -In 'organization', 'project')
+        $gitNamespace = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
+        foreach ($collection in 'securityBindings', 'assignments') {
+            $snapshot[$collection] = @($snapshot[$collection] | Where-Object namespaceId -NE $gitNamespace)
+        }
+        $snapshot.securityNamespaces = @($snapshot.securityNamespaces | Where-Object id -NE $gitNamespace)
+        $path = Join-Path $TestDrive 'old.json.gz'
+        WriteTestSnapshot $snapshot $path
+        $report = & (Join-Path $PSScriptRoot '..\Update-AzureDevOpsAccessExplorerReport.ps1') -SnapshotPath $path -OutputPath $TestDrive -NoOpen
+        $html = [System.IO.File]::ReadAllText($report)
+        $html | Should -BeLike "*$([Convert]::ToBase64String([System.IO.File]::ReadAllBytes($path)))*"
+    }
+
+    It 'rejects malformed schema-3 <Fault> without replacing an existing report' -TestCases @(
+        @{ Fault = 'parent' }
+        @{ Fault = 'project association' }
+        @{ Fault = 'stable ID' }
+        @{ Fault = 'duplicate ID' }
+    ) {
+        param($Fault)
+        $source = Join-Path $PSScriptRoot '..\Demo\AzureDevOpsAccess.json.gz'
+        $report = & (Join-Path $PSScriptRoot '..\Update-AzureDevOpsAccessExplorerReport.ps1') -SnapshotPath $source -OutputPath $TestDrive -NoOpen
+        [System.IO.File]::WriteAllText($report, 'existing report')
+        $snapshot = ReadTestSnapshot $source
+        $repository = $snapshot.resources | Where-Object kind -EQ 'repository' | Select-Object -First 1
+        switch ($Fault) {
+            'parent' { $repository.parentId = 'project:delivery' }
+            'project association' { $repository.projectId = 'project:research' }
+            'stable ID' { $repository.nativeId = 'different' }
+            'duplicate ID' { $snapshot.resources += $repository.Clone() }
+        }
+        $path = Join-Path $TestDrive 'bad.json.gz'
+        WriteTestSnapshot $snapshot $path
+        { & (Join-Path $PSScriptRoot '..\Update-AzureDevOpsAccessExplorerReport.ps1') -SnapshotPath $path -OutputPath $TestDrive -NoOpen } | Should -Throw '*no report was written*'
+        [System.IO.File]::ReadAllText($report) | Should -Be 'existing report'
+    }
+
     It 'enforces ADOPS when <RelativePath> is loaded' -TestCases @(
         @{ RelativePath = 'Start-AzureDevOpsAccessExplorer.ps1' }
         @{ RelativePath = 'functions\Export-AzureDevOpsAccess.ps1' }
@@ -601,8 +739,9 @@ Describe 'Dependency loading and offline operation' {
             $process.ExitCode | Should -Be 0 -Because $errorText
             Test-Path -LiteralPath $outputText | Should -BeTrue
             $snapshot = ReadTestSnapshot -Path (Join-Path $TestDrive 'AzureDevOpsAccess.json.gz')
-            @($snapshot.resources | Where-Object kind -NotIn 'organization', 'project').Count | Should -Be 0
-            $snapshot.resources.Count | Should -Be 3
+            $snapshot.schemaVersion | Should -Be 3
+            @($snapshot.resources | Where-Object kind -EQ 'repository').Count | Should -Be 4
+            $snapshot.resources.Count | Should -Be 9
         }
         finally {
             $process.Dispose()

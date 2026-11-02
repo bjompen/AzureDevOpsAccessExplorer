@@ -1,6 +1,6 @@
 # Azure DevOps Access Explorer
 
-A self-contained HTML report showing who has access to what in an Azure DevOps Services organization. It shows the organization, its projects and each project's Boards, Repos, Pipelines, Test Plans and Artifacts, with views per user, per resource, per user details and per team or group. Access is calculated from organization and project permissions, group and team memberships and user licenses.
+A self-contained HTML report showing who has access to what in an Azure DevOps Services organization. It shows the organization, its projects and each project's Boards, Repos, Pipelines, Test Plans and Artifacts, with views per user, per resource, per user details and per team or group. Repos represents All repositories, with individual repositories and per-action Git permissions beneath it. Access uses permissions and group/team paths; license and disabled-repository restrictions are shown separately.
 
 ## Requirements
 
@@ -22,6 +22,8 @@ To rebuild the report from an existing export without connecting to Azure DevOps
 ```
 
 The export and report contain sensitive identity and access information; store them accordingly.
+
+Older schema-2 exports still open, but need a fresh export to collect Git permissions. Hidden/wiki repositories and branch-level permissions are excluded. Results are ACL-derived; incomplete membership and administrator/system exceptions are marked unverified, not guaranteed live authorization.
 
 ## Demo
 

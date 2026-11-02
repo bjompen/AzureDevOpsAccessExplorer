@@ -108,17 +108,31 @@ function AddAdoScopeAcl {
         $uri += "&token=$([Uri]::EscapeDataString($Token))"
     }
     $acls = @(GetAdoRestCollection -Uri $uri)
+    if ($Token -and -not $acls.Count) {
+        # A successful query with no ACL has no local inheritance switch to report.
+        $Bindings.Add([PSCustomObject]@{
+                id                 = "$($Namespace.id)|$Token"
+                resourceId         = $ResourceId
+                namespaceId        = $Namespace.id
+                token              = $Token
+                inheritPermissions = $null
+                aclStatus          = 'empty'
+                parentBindingId    = $ParentBindingId
+            })
+    }
     foreach ($acl in $acls) {
         if ($Token -and $acl.token -ine $Token) {
-            throw "The ACL response did not match the requested organization/project token '$Token'."
+            throw "The ACL response did not match the requested scope token '$Token'."
         }
-        $bindingId = "$($Namespace.id)|$($acl.token)"
+        $bindingToken = if ($Token) { $Token } else { [string]$acl.token }
+        $bindingId = "$($Namespace.id)|$bindingToken"
         $Bindings.Add([PSCustomObject]@{
                 id                 = $bindingId
                 resourceId         = $ResourceId
                 namespaceId        = $Namespace.id
                 token              = [string]$acl.token
                 inheritPermissions = $acl.inheritPermissions
+                aclStatus          = 'returned'
                 parentBindingId    = $ParentBindingId
             })
         $aces = $acl.acesDictionary
@@ -226,7 +240,8 @@ function Export-AzureDevOpsAccess {
     }
     $namespaces = @(
         GetAdoRestCollection -Uri "$baseUri/_apis/securitynamespaces?api-version=7.1" |
-            Where-Object name -In 'Collection', 'Project' |
+            Where-Object { $_.name -in 'Collection', 'Project' -or
+                $_.namespaceId -eq '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87' } |
             ForEach-Object {
                 [PSCustomObject]@{
                     id      = [string]$_.namespaceId
@@ -237,6 +252,7 @@ function Export-AzureDevOpsAccess {
     )
     $collectionNamespace = $namespaces | Where-Object name -EQ 'Collection'
     $projectNamespace = $namespaces | Where-Object name -EQ 'Project'
+    $gitNamespace = $namespaces | Where-Object id -EQ '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
     $aclParameters = @{
         BaseUri     = $baseUri
         ResourceId  = $orgResourceId
@@ -250,6 +266,9 @@ function Export-AzureDevOpsAccess {
     }
     if ($projectNamespace) {
         AddAdoScopeAcl @aclParameters -Namespace $projectNamespace -Token '$PROJECT'
+    }
+    if ($gitNamespace) {
+        AddAdoScopeAcl @aclParameters -Namespace $gitNamespace -Token 'repoV2'
     }
 
     $projects = @(Get-ADOPSProject -Organization $org)
@@ -278,6 +297,59 @@ function Export-AzureDevOpsAccess {
             $parentBindingId = "$($projectNamespace.id)|`$PROJECT"
             AddAdoScopeAcl @aclParameters -Namespace $projectNamespace -Token $token -ParentBindingId $parentBindingId
         }
+        $reposId = "${resourceId}:repos"
+        $resources.Add([PSCustomObject]@{
+                id        = $reposId
+                nativeId  = $projectId
+                projectId = $resourceId
+                name      = 'Repos'
+                kind      = 'git-repositories'
+                service   = 'repos'
+                parentId  = $resourceId
+            })
+        $gitToken = "repoV2/$projectId"
+        if ($gitNamespace) {
+            $aclParameters.ResourceId = $reposId
+            AddAdoScopeAcl @aclParameters -Namespace $gitNamespace -Token $gitToken `
+                -ParentBindingId "$($gitNamespace.id)|repoV2"
+        }
+        # Get-ADOPSRepository swallows TF401019/TF200016 failures; the public REST helper preserves fail-fast.
+        $repositoriesUri = "$baseUri/$([Uri]::EscapeDataString($projectId))/_apis/git/repositories?includeHidden=false&api-version=7.1"
+        $repositories = @(GetAdoRestCollection -Uri $repositoriesUri)
+        foreach ($repository in $repositories) {
+            if ($repository.isHidden -eq $true) {
+                continue
+            }
+            if (-not $repository.id -or -not $repository.name) {
+                throw "A repository in project '$projectId' did not return its ID and name."
+            }
+            $repositoryId = [string]$repository.id
+            $repoResourceId = "${reposId}:$repositoryId"
+            $resources.Add([PSCustomObject]@{
+                    id         = $repoResourceId
+                    nativeId   = $repositoryId
+                    projectId  = $resourceId
+                    name       = [string]$repository.name
+                    kind       = 'repository'
+                    parentId   = $reposId
+                    url        = [string]$repository.webUrl
+                    remoteUrl  = [string]$repository.remoteUrl
+                    isDisabled = $repository.isDisabled
+                })
+            if ($gitNamespace) {
+                $aclParameters.ResourceId = $repoResourceId
+                AddAdoScopeAcl @aclParameters -Namespace $gitNamespace -Token "$gitToken/$repositoryId" `
+                    -ParentBindingId "$($gitNamespace.id)|$gitToken"
+            }
+        }
+        $coverage.Add([PSCustomObject]@{
+                resourceId = $reposId
+                scope      = 'project.repositories'
+                status     = 'complete'
+                itemCount  = @($repositories | Where-Object isHidden -NE $true).Count
+                source     = $repositoriesUri
+                message    = 'Ordinary repositories returned by Azure DevOps; hidden repositories are excluded.'
+            })
 
         $scope = Invoke-ADOPSRestMethod -Uri "$graphUri/_apis/graph/descriptors/${projectId}?api-version=7.1-preview.1"
         if (-not $scope.value) {
@@ -385,11 +457,18 @@ function Export-AzureDevOpsAccess {
                 })
         }
     }
+    if (-not $gitNamespace) {
+        $coverage.Add([PSCustomObject]@{
+                scope   = 'permissions.Git'
+                status  = 'unsupported'
+                message = 'Git namespace metadata was not returned. Repository permissions are unverified.'
+            })
+    }
 
     $snapshot = [ordered]@{
-        schemaVersion      = 2
+        schemaVersion      = 3
         metadata           = @{
-            scope            = 'organization-project'
+            scope            = 'organization-project-repository'
             exportId         = [guid]::NewGuid().ToString()
             organization     = @{
                 name = $org
@@ -410,7 +489,7 @@ function Export-AzureDevOpsAccess {
     }
     $directory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
     $snapshotPath = Join-Path $directory 'AzureDevOpsAccess.json.gz'
-    if (-not $PSCmdlet.ShouldProcess($snapshotPath, 'Write organization and project access snapshot')) {
+    if (-not $PSCmdlet.ShouldProcess($snapshotPath, 'Write organization, project and repository access snapshot')) {
         return
     }
     $null = New-Item -ItemType Directory -Path $directory -Force

@@ -14,7 +14,14 @@ const model = modelModule.exports;
 const services = ['boards', 'repos', 'pipelines', 'test-plans', 'artifacts'];
 
 function fixture() {
-  return JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname, '..', 'Demo', 'AzureDevOpsAccess.json.gz'))));
+  const data=JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname, '..', 'Demo', 'AzureDevOpsAccess.json.gz'))));
+  data.schemaVersion=2;data.metadata.scope='organization-project';
+  data.resources=data.resources.filter(resource=>['organization','project'].includes(resource.kind));
+  const gitId='2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87';
+  data.securityNamespaces=data.securityNamespaces.filter(item=>item.id!==gitId);
+  data.securityBindings=data.securityBindings.filter(item=>item.namespaceId!==gitId);
+  data.assignments=data.assignments.filter(item=>item.namespaceId!==gitId);
+  return data;
 }
 test('legacy ACL descriptors resolve exact Graph group/service aliases across every access view without mutating the snapshot', () => {
   const data = fixture();
@@ -42,7 +49,7 @@ test('legacy ACL descriptors resolve exact Graph group/service aliases across ev
   assert.equal(index.identityAliases.get(legacyGroup), graphGroup);
   assert.equal(index.identityAliases.get(legacyService), graphService);
   assert.equal(model.userResourceAccess(index, 'aad.alice', 'project:delivery').state, 'Allowed');
-  assert.equal(model.userResourceAccess(index, 'aad.alice', 'project:delivery:repos').state, 'Allowed');
+  assert.equal(model.userResourceAccess(index, 'aad.alice', 'project:delivery:boards').state, 'Allowed');
   assert.ok(model.grantedResources(index, 'aad.alice', false).has('project:delivery'));
   assert.ok(model.matchingAssignments(index, 'project:delivery', 'aad.alice').some(a => a.grantPath.includes(graphGroup)));
   assert.ok(model.userAssignments(index, 'aad.alice').some(a => a.principalDescriptor === graphGroup));
@@ -204,7 +211,7 @@ test('resource highlights include exact users, nested teams and memberless group
   assert.ok(model.resourceAccess(index,'project:delivery',false).some(item=>item.principal.descriptor==='vssgp.contributors'));
   for(const service of services){
     assert.equal(model.resourceHighlight(index,`project:delivery:${service}`,false),'None');
-    assert.equal(model.resourceHighlight(index,`project:delivery:${service}`,true),'Granted');
+    assert.equal(model.resourceHighlight(index,`project:delivery:${service}`,true),service==='repos'?'None':'Granted');
   }
 });
 test('resource highlight separates deny-only and non-view assignments from grants, including unresolved identities',()=>{
@@ -236,7 +243,7 @@ test('resource highlights exclude ancestor-only grants in direct mode and honor 
 });
 test('nested group and team paths produce configured project and category access', () => {
   const index = model.indexSnapshot(fixture());
-  const access = model.userResourceAccess(index, 'aad.alice', 'project:delivery:repos');
+  const access = model.userResourceAccess(index, 'aad.alice', 'project:delivery:pipelines');
   assert.equal(access.state, 'Allowed');
   const grant = access.assignments.find(item => item.principalDescriptor === 'vssgp.contributors');
   assert.deepEqual(grant.grantPath, ['aad.alice', 'vssgp.team', 'vssgp.contributors']);
@@ -349,7 +356,7 @@ test('licenses do not create grants, but unverified licenses do not suppress con
   const index = model.indexSnapshot(snapshot);
   assert.equal(model.userResourceAccess(index, 'aad.alice', 'project:research:repos').state, 'Unknown');
   snapshot.principals.find(item => item.descriptor === 'aad.alice').accessLevel = null;
-  const access = model.userResourceAccess(model.indexSnapshot(snapshot), 'aad.alice', 'project:delivery:repos');
+  const access = model.userResourceAccess(model.indexSnapshot(snapshot), 'aad.alice', 'project:delivery:pipelines');
   assert.equal(access.state, 'Allowed');
   assert.equal(access.licenseUnverified, true);
   assert.match(access.reason, /license unverified/);
@@ -361,7 +368,7 @@ test('pending eligible Visual Studio users retain configured highlights and reso
     licenseDisplayName:'Visual Studio Subscriber',statusMessage:'Subscription will be validated when the user signs in'
   };
   const index=model.indexSnapshot(snapshot);
-  for(const id of ['organization:Contoso-Demo','project:delivery',...services.map(s=>`project:delivery:${s}`)]){
+  for(const id of ['organization:Contoso-Demo','project:delivery',...services.filter(s=>s!=='repos').map(s=>`project:delivery:${s}`)]){
     const access=model.userResourceAccess(index,'aad.alice',id);
     assert.equal(access.state,'Allowed');
     assert.equal(access.license.state,'Unknown');
@@ -445,20 +452,20 @@ test('Collection permissions never become Project permissions by tree placement'
 test('highlight set contains exactly granted levels without changing the complete resource inventory', () => {
   const index = model.indexSnapshot(fixture());
   assert.deepEqual([...model.grantedResources(index, 'aad.alice')].sort(), [
-    'organization:Contoso-Demo', 'project:delivery', ...services.map(service => `project:delivery:${service}`)
+    'organization:Contoso-Demo', 'project:delivery', ...services.filter(s=>s!=='repos').map(service => `project:delivery:${service}`)
   ].sort());
   const bob = model.grantedResources(index, 'aad.bob');
   assert.ok(bob.has('project:delivery:boards'));
   assert.ok(!bob.has('project:delivery:repos'));
   assert.ok(!bob.has('project:delivery:test-plans'));
-  assert.ok(bob.has('project:research:repos'));
+  assert.ok(!bob.has('project:research:repos'));
   assert.ok(!bob.has('project:research:test-plans'));
   assert.equal(index.resources.size,13);
 });
 test('resource category rows evaluate each user license but leave group access conditional', () => {
   const index = model.indexSnapshot(fixture());
-  const rows = model.resourceAccess(index, 'project:delivery:repos');
-  assert.ok(rows.some(item => item.principal.descriptor === 'aad.alice' && item.state === 'Allowed'));
+  const rows = model.resourceAccess(index, 'project:delivery:test-plans');
+  assert.ok(rows.some(item => item.principal.descriptor === 'aad.alice' && item.state === 'Limited'));
   assert.ok(!rows.some(item => item.principal.descriptor === 'aad.bob'));
   assert.ok(rows.some(item => item.principal.descriptor === 'vssgp.team' && item.state === 'Per-user license'));
   assert.ok(rows.some(item => item.principal.descriptor === 'vssgp.contributors' && item.state === 'Per-user license'));
@@ -482,7 +489,7 @@ test('reported project entitlements retain their group source without inventing 
     inherited: 'inherited', groupName: 'Readers', source: 'user-entitlements'
   });
   const index = model.indexSnapshot(snapshot);
-  const access = model.userResourceAccess(index, 'aad.alice', 'project:research:repos');
+  const access = model.userResourceAccess(index, 'aad.alice', 'project:research:pipelines');
   assert.equal(access.state, 'Allowed');
   assert.equal(access.assignments[0].grantType, 'Via group (project entitlement)');
   assert.equal(access.assignments[0].groupName, 'Readers');
@@ -506,5 +513,5 @@ test('cyclic group membership terminates and preserves team routes', () => {
   const index = model.indexSnapshot(snapshot);
   assert.ok(model.membershipPaths(index, 'aad.alice').length < 10);
   assert.deepEqual(model.effectiveMembers(index, 'vssgp.contributors').map(item => item.descriptor), ['aad.alice']);
-  assert.equal(model.userResourceAccess(index, 'aad.alice', 'project:delivery:repos').state, 'Allowed');
+  assert.equal(model.userResourceAccess(index, 'aad.alice', 'project:delivery:pipelines').state, 'Allowed');
 });

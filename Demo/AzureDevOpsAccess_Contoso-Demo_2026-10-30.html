@@ -76,6 +76,8 @@ button.small { color: var(--text); }
 .desc-notice { background: var(--notice); width: 18px; height: 18px; font-size: 13px; flex-shrink: 0; }
 .tree.filtering li.closed > .row.has-descendant { opacity: 1; }
 .divider:focus-visible { background: var(--accent); outline: none; }
+.info-icon { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 5px; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: transparent; color: var(--muted); font: 600 11px/1 "Segoe UI", sans-serif; vertical-align: middle; cursor: help; }
+.info-icon:hover,.info-icon:focus-visible { color: var(--accent); border-color: var(--accent); }
 body.resizing { cursor: col-resize; user-select: none; }
 .tab.single.active { display: flex; flex-direction: column; overflow: auto; }
 .single .left { flex: 1; }
@@ -129,7 +131,7 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
   <section id="pane-user" class="tab active" role="tabpanel" aria-labelledby="tab-user">
     <div class="help-bar"><button class="help-btn" type="button" data-help="user"><span class="q">?</span>Help</button></div>
     <div class="left"><div class="principal-controls"><div id="user-combo"></div><label>Find resource <input id="user-search" class="resource-search" type="search" placeholder="Type at least 4 characters" autocomplete="off"></label></div><div class="controls"><label><input id="user-inherited" type="checkbox" checked> Include inherited</label><label><input id="user-services" type="checkbox"> Include service accounts</label><button class="small" data-expand="user">Expand all</button><button class="small" data-collapse="user">Collapse all</button></div><div id="user-tree" class="tree" role="tree"></div></div><div class="divider" data-resize></div>
-    <aside class="details"><section class="card"><h2>User</h2><div id="user-card" class="empty">Select a user.</div></section><section class="card"><h2>Access</h2><div id="user-access" class="empty">Select a resource.</div></section></aside>
+    <aside class="details"><section class="card"><h2>User</h2><div id="user-card" class="empty">Select a user.</div></section><section class="card"><h2>Access<button type="button" class="info-icon" id="user-access-info" title="Effective access depends on inheritance." aria-label="Effective access depends on inheritance." hidden>i</button></h2><div id="user-access" class="empty">Select a resource.</div></section></aside>
   </section>
   <section id="pane-resource" class="tab" role="tabpanel" aria-labelledby="tab-resource">
     <div class="help-bar"><button class="help-btn" type="button" data-help="resource"><span class="q">?</span>Help</button></div>
@@ -156,19 +158,34 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
   root.AccessExplorerModel = api;
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
+  const gitNamespaceId = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87';
+  const isGit = resource => resource?.kind === 'git-repositories' || resource?.kind === 'repository' ||
+    resource?.kind === 'service' && resource.service === 'repos';
 
   function indexSnapshot(snapshot) {
-    if (!snapshot || snapshot.schemaVersion !== 2 || snapshot.metadata?.scope !== 'organization-project' ||
+    const schema3 = snapshot?.schemaVersion === 3 && snapshot.metadata?.scope === 'organization-project-repository';
+    const schema2 = snapshot?.schemaVersion === 2 && snapshot.metadata?.scope === 'organization-project';
+    if (!snapshot || !(schema2 || schema3) ||
         !snapshot.metadata?.organization?.name ||
         !Array.isArray(snapshot.resources) ||
-        snapshot.resources.some(resource => !['organization', 'project'].includes(resource.kind))) {
+        snapshot.resources.some(resource => !(schema3 ? ['organization', 'project', 'git-repositories', 'repository'] : ['organization', 'project']).includes(resource.kind))) {
       throw new Error('Unsupported or invalid Azure DevOps access snapshot schema.');
     }
     const resources = new Map((snapshot.resources || []).map(resource => [resource.id, resource]));
+    if (resources.size !== snapshot.resources.length) throw new Error('Duplicate resource IDs.');
     for (const project of snapshot.resources.filter(resource => resource.kind === 'project')) {
       for (const [service, name] of [['boards', 'Boards'], ['repos', 'Repos'], ['pipelines', 'Pipelines'], ['test-plans', 'Test Plans'], ['artifacts', 'Artifacts']]) {
         const id = `${project.id}:${service}`;
-        resources.set(id, { id, name, kind: 'service', service, parentId: project.id, projectId: project.id });
+        if (!resources.has(id)) resources.set(id, { id, name, kind: 'service', service, parentId: project.id, projectId: project.id });
+      }
+    }
+    for (const resource of resources.values()) {
+      if (resource.kind === 'git-repositories' && (resource.id !== `${resource.parentId}:repos` ||
+          resource.projectId !== resource.parentId || resources.get(resource.parentId)?.kind !== 'project') ||
+          resource.kind === 'repository' && (!resource.nativeId || resource.id !== `${resource.parentId}:${resource.nativeId}` ||
+          resources.get(resource.parentId)?.kind !== 'git-repositories' ||
+          resource.projectId !== resources.get(resource.parentId)?.projectId)) {
+        throw new Error('Invalid repository hierarchy.');
       }
     }
     const principals = new Map((snapshot.principals || []).map(principal => [principal.descriptor, principal]));
@@ -204,17 +221,29 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
       children.get(resource.parentId).push(resource);
     }
     for (const items of children.values()) {
-      if (items[0]?.kind !== 'service') items.sort((a, b) => a.name.localeCompare(b.name));
+      if (resources.get(items[0]?.parentId)?.kind === 'project') {
+        const order=['boards','repos','pipelines','test-plans','artifacts'];
+        items.sort((a,b)=>order.indexOf(a.service)-order.indexOf(b.service));
+      } else items.sort((a, b) => a.name.localeCompare(b.name));
     }
     const groupsByMember = new Map();
     for (const edge of snapshot.memberships || []) {
       if (!groupsByMember.has(edge.memberDescriptor)) groupsByMember.set(edge.memberDescriptor, []);
       groupsByMember.get(edge.memberDescriptor).push(edge.containerDescriptor);
     }
-    return { snapshot, resources, principals, namespaces, children, groupsByMember, assignments, identityAliases, aclIdentityCounts };
+    const bindingById = new Map((snapshot.securityBindings || []).map(binding => [binding.id, binding]));
+    const aclByBinding = new Map();
+    for (const assignment of assignments.filter(item => item.kind === 'acl')) {
+      if (!aclByBinding.has(assignment.bindingId)) aclByBinding.set(assignment.bindingId, []);
+      aclByBinding.get(assignment.bindingId).push(assignment);
+    }
+    return { snapshot, resources, principals, namespaces, children, groupsByMember, assignments, identityAliases, aclIdentityCounts,
+      bindingById, aclByBinding, pathCache: new Map(), gitCache: new Map(), gitScopeCache: new Map() };
   }
 
   function membershipPaths(index, memberDescriptor, maxPaths = 500) {
+    const key=`${memberDescriptor}|${maxPaths}`;
+    if (index.pathCache.has(key)) return index.pathCache.get(key);
     const paths = [];
     const walk = (descriptor, chain, seen) => {
       if (paths.length >= maxPaths) return;
@@ -226,12 +255,18 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
       }
     };
     walk(memberDescriptor, [], new Set([memberDescriptor]));
+    index.pathCache.set(key, paths);
     return paths;
   }
 
   function resourceAssignments(index, resourceId, includeInherited = true) {
     const resource = index.resources.get(resourceId);
-    if (resource?.kind === 'service' && includeInherited) return resourceAssignments(index, resource.parentId, true);
+    if (resource?.kind === 'service' && !isGit(resource) && includeInherited) return resourceAssignments(index, resource.parentId, true);
+    if (isGit(resource)) {
+      return gitScope(index,resourceId).bindings.flatMap((binding,position) =>
+        (includeInherited || position===0 ? index.aclByBinding.get(binding.id)||[] : [])
+          .map(item=>({...item,isInherited:position>0})));
+    }
     const bindings = index.snapshot.securityBindings || [];
     const direct = bindings.filter(binding => binding.resourceId === resourceId);
     const bindingById = new Map(bindings.map(binding => [binding.id, binding]));
@@ -358,6 +393,7 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
 
   function configuredAccess(index, descriptor, resourceId, includeInherited = true) {
     const resource = index.resources.get(resourceId);
+    if (isGit(resource)) return gitAccess(index,descriptor,resourceId,includeInherited);
     const scope = resource?.kind === 'service' ? index.resources.get(resource.parentId) : resource;
     if (!scope) return { state: 'Unknown', assignments: [], reason: 'Scope is not known' };
     const assignments = matchingAssignments(index, scope.id, descriptor);
@@ -391,6 +427,7 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
 
   function userResourceAccess(index, descriptor, resourceId, includeInherited = true) {
     const resource = index.resources.get(resourceId);
+    if (isGit(resource)) return gitAccess(index,descriptor,resourceId,includeInherited);
     const access = configuredAccess(index, descriptor, resourceId, includeInherited);
     const project = resource?.kind === 'service' ? index.resources.get(resource.parentId) : resource;
     const license = licenseAccess(index.principals.get(descriptor), resource?.service, project?.visibility);
@@ -416,7 +453,10 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
 
   function grantedResources(index, descriptor, includeInherited = true) {
     return new Set([...index.resources.values()]
-      .filter(resource => ['Allowed', 'Limited'].includes(userResourceAccess(index, descriptor, resource.id, includeInherited).state))
+      .filter(resource => {
+        const access=userResourceAccess(index,descriptor,resource.id,includeInherited);
+        return ['Allowed','Limited'].includes(access.state)&&(!isGit(resource)||includeInherited||access.displayRead);
+      })
       .map(resource => resource.id));
   }
 
@@ -431,6 +471,16 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
   }
 
   function resourceAccess(index, resourceId, includeInherited = true) {
+    if (isGit(index.resources.get(resourceId))) {
+      const descriptors=new Set(index.principals.keys());
+      for (const item of resourceAssignments(index,resourceId,true)) descriptors.add(item.principalDescriptor);
+      return [...descriptors].flatMap(descriptor=>{
+        const access=gitAccess(index,descriptor,resourceId,includeInherited);
+        const visible=access.git.actions.some(action=>action.sources.some(source=>includeInherited||!source.isInherited));
+        if (!visible) return [];
+        return [{principal:index.principals.get(descriptor)||{descriptor,displayName:descriptor,kind:'unresolved'},...access}];
+      });
+    }
     const result = [];
     for (const principal of index.principals.values()) {
       const group = principal.kind === 'group';
@@ -463,11 +513,125 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
     const assignments = resourceAssignments(index, resourceId, includeInherited).filter(item =>
       item.kind === 'project-entitlement' || item.kind === 'organization-directory' ||
       item.kind === 'acl' && (BigInt(item.allow || 0) !== 0n || BigInt(item.deny || 0) !== 0n));
-    if (resourceAccess(index, resourceId, includeInherited).length) return 'Granted';
+    if (resourceAccess(index, resourceId, includeInherited).some(item=>['Allowed','Limited'].includes(item.state)&&
+        (!isGit(index.resources.get(resourceId))||includeInherited||item.displayRead))) return 'Granted';
     if (!assignments.length) return 'None';
     if (assignments.every(item => item.kind === 'acl' && BigInt(item.allow || 0) === 0n &&
         BigInt(item.deny || 0) !== 0n)) return 'Denied';
     return 'Configured';
+  }
+
+  function gitScope(index, resourceId) {
+    if (index.gitScopeCache.has(resourceId)) return index.gitScopeCache.get(resourceId);
+    const resource=index.resources.get(resourceId),bindings=[],issues=[],seen=new Set();
+    if (index.snapshot.schemaVersion===2) issues.push('Git permissions were not collected. Re-export to collect repository permissions.');
+    let binding=(index.snapshot.securityBindings||[]).find(item=>item.resourceId===resourceId&&item.namespaceId===gitNamespaceId);
+    if (!binding && index.snapshot.schemaVersion!==2) issues.push('Git ACL evidence is missing for this scope.');
+    const project=index.resources.get(resource?.projectId);
+    const expectedToken=`repoV2/${project?.nativeId}${resource?.kind==='repository'?`/${resource.nativeId}`:''}`;
+    if (binding && binding.token?.toLowerCase()!==expectedToken.toLowerCase()) {
+      issues.push('Git binding does not match this resource scope.');
+      binding=null;
+    }
+    while (binding) {
+      if (seen.has(binding.id)) {issues.push('Git inheritance cycle detected.');break;}
+      seen.add(binding.id);bindings.push(binding);
+      if (!['returned','empty'].includes(binding.aclStatus)) {issues.push('Git ACL collection is incomplete.');break;}
+      if (binding.inheritPermissions===false) break;
+      if (binding.inheritPermissions!==true && binding.aclStatus!=='empty') {issues.push('Git inheritance state was not returned.');break;}
+      if (!binding.parentBindingId) {
+        if (binding.token?.toLowerCase()!=='repov2') issues.push('Git parent binding is missing.');
+        break;
+      }
+      const parent=index.bindingById.get(binding.parentBindingId);
+      if (!parent || parent.namespaceId!==gitNamespaceId ||
+          binding.token.slice(0,binding.token.lastIndexOf('/')).toLowerCase()!==parent.token?.toLowerCase()) {
+        issues.push('Git parent binding is missing or invalid.');break;
+      }
+      binding=parent;
+    }
+    const result={resource,bindings,issues};
+    index.gitScopeCache.set(resourceId,result);return result;
+  }
+
+  function gitPermissions(index, descriptor, resourceId) {
+    const key=`${descriptor}|${resourceId}`;
+    if (index.gitCache.has(key)) return index.gitCache.get(key);
+    const scope=gitScope(index,resourceId),namespace=index.namespaces.get(gitNamespaceId);
+    const issues=[...scope.issues],paths=membershipPaths(index,descriptor);
+    const identityPaths=new Map([[descriptor,[[descriptor]]]]);
+    for (const path of paths) {
+      const identity=path[path.length-1];
+      if (!identityPaths.has(identity)) identityPaths.set(identity,[]);
+      identityPaths.get(identity).push([descriptor,...path]);
+    }
+    if (!namespace?.actions?.length) issues.push('Git action metadata was not collected.');
+    if ((index.snapshot.coverage||[]).some(item=>item.scope==='organization.memberships'&&item.status!=='complete') ||
+        paths.length>=500) issues.push('Membership paths may be incomplete; additional group permissions can change these results.');
+    const applicable=scope.bindings.flatMap(binding=>index.aclByBinding.get(binding.id)||[]);
+    if (applicable.some(item=>!index.principals.has(item.principalDescriptor))) issues.push('Unresolved ACL identities exist on this Git scope chain.');
+    const organization=index.snapshot.metadata.organization.name;
+    const project=index.resources.get(scope.resource?.kind==='git-repositories'?scope.resource.parentId:scope.resource?.projectId);
+    const systemNames=[`[${organization}]\\Project Collection Administrators`,`[${organization}]\\Project Collection Service Accounts`,
+      `[${project?.name}]\\Project Administrators`].map(name=>name.toLowerCase());
+    if ([...identityPaths.keys()].some(identity=>systemNames.includes(index.principals.get(identity)?.principalName?.toLowerCase()))) {
+      issues.push('Administrator/system exceptions are not established by ACL data. Results below are ACL-derived, not a confirmed system permission evaluation.');
+    }
+    const knownMask=(namespace?.actions||[]).reduce((mask,action)=>mask|BigInt(action.bit||0),0n);
+    let unknownBits=0n;
+    for (const item of applicable) unknownBits|=(BigInt(item.allow||0)|BigInt(item.deny||0))&~knownMask;
+    if (unknownBits) issues.push(`Unmapped Git permission bits: ${unknownBits}.`);
+    const actions=(namespace?.actions||[]).map(action=>{
+      const bit=BigInt(action.bit||0),sources=[];
+      for (const [identity,grantPaths] of identityPaths) {
+        for (const [position,binding] of scope.bindings.entries()) {
+          const entries=(index.aclByBinding.get(binding.id)||[]).filter(item=>item.principalDescriptor===identity);
+          const set=entries.filter(item=>((BigInt(item.allow||0)|BigInt(item.deny||0))&bit)!==0n);
+          if (!set.length) continue;
+          for (const item of set) for (const grantPath of grantPaths) sources.push({...item,grantPath,
+            grantType:grantPath.length===1?'Direct identity':index.principals.get(identity)?.isTeam?'Via Team':'Via Group',
+            outcome:(BigInt(item.deny||0)&bit)!==0n?'Deny':'Allow',isInherited:position>0,
+            sourceScope:index.resources.get(binding.resourceId)?.name||binding.token,sourceToken:binding.token});
+          break;
+        }
+      }
+      return {key:action.name,name:action.displayName||action.name,bit:String(action.bit),
+        outcome:sources.some(source=>source.outcome==='Deny')?'Deny':sources.length?'Allow':'Not set',sources};
+    });
+    const localEntries=(index.aclByBinding.get(scope.bindings[0]?.id)||[]).filter(item=>item.principalDescriptor===descriptor);
+    for (const entry of localEntries) {
+      const extended=entry.extendedInfo;
+      if (!extended || extended.effectiveAllow==null || extended.effectiveDeny==null) continue;
+      const differs=actions.some(action=>{
+        const bit=BigInt(action.bit);
+        const reported=(BigInt(extended.effectiveDeny)&bit)!==0n?'Deny':
+          (BigInt(extended.effectiveAllow)&bit)!==0n?'Allow':'Not set';
+        return reported!==action.outcome;
+      });
+      if (differs) issues.push('Reported extended effective masks differ from the ACL-derived result; live/system evaluation is unverified.');
+    }
+    const result={actions,issues:[...new Set(issues)],unknownBits:unknownBits.toString(),
+      complete:scope.issues.length===0&&Boolean(namespace?.actions?.length),bindings:scope.bindings};
+    index.gitCache.set(key,result);return result;
+  }
+
+  function gitAccess(index,descriptor,resourceId,includeInherited=true) {
+    const git=gitPermissions(index,descriptor,resourceId),resource=index.resources.get(resourceId);
+    const project=index.resources.get(resource?.kind==='git-repositories'?resource.parentId:resource?.projectId||resource?.parentId);
+    const read=git.actions.find(action=>action.key==='GenericRead');
+    const principal=index.principals.get(descriptor);
+    const prerequisite=project?configuredAccess(index,descriptor,project.id):{state:'Unknown',reason:'Project is unknown'};
+    const license=principal?.kind==='group'?{state:'Unknown',reason:'Evaluate the license separately for each member'}:
+      licenseAccess(principal,'repos',project?.visibility);
+    const assignments=git.actions.flatMap(action=>action.sources).filter(item=>includeInherited||!item.isInherited);
+    const visibleRead=read?.sources.some(item=>includeInherited||!item.isInherited);
+    const state=read?.outcome==='Deny'||prerequisite.state==='Denied'||license.state==='Denied'||resource?.isDisabled===true?'Denied':
+      git.complete&&read?.outcome==='Allow'&&prerequisite.state==='Allowed'?'Allowed':'Unknown';
+    const reason=!git.complete?git.issues.join(' '):read?.outcome!=='Allow'?`Git Read: ${read?.outcome||'unverified'}`:
+      resource?.isDisabled===true?'Repository disabled':prerequisite.state!=='Allowed'?`Project prerequisite: ${prerequisite.reason}`:
+      license.state==='Denied'?license.reason:
+      license.state==='Unknown'?`Git Read allowed; license unverified — ${license.reason}`:'Git Read and project access allowed';
+    return {state,git,assignments,displayRead:visibleRead,prerequisite,license,licenseUnverified:license.state==='Unknown',reason};
   }
 
   function effectiveMembers(index, groupDescriptor, maxPaths = 1000) {
@@ -489,11 +653,11 @@ dialog{width:min(640px,92vw);max-height:85vh;border:1px solid var(--border);bord
     return result;
   }
 
-  return { indexSnapshot, membershipPaths, resourceAssignments, matchingAssignments, decodeAcl, licenseAccess,
+  return { isGit, gitPermissions, gitAccess, indexSnapshot, membershipPaths, resourceAssignments, matchingAssignments, decodeAcl, licenseAccess,
     configuredAccess, userResourceAccess, collectionAdministratorPaths, grantedResources, userAssignments, resourceAccess, resourceHighlight, groupMembers, effectiveMembers };
 });
 </script>
-<script id="embedded-data" type="application/json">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</script>
+<script id="embedded-data" type="application/json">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</script>
 <script>
 'use strict';
 const $ = selector => document.querySelector(selector);
@@ -596,7 +760,19 @@ function persistNotes() {
   if([...notes.values()].some(item=>item.legacy))storageWarning('Preserved legacy/unattached notes are available in Notes; no principal owner was guessed.');
 }
 function displayName(descriptor) { return model.principals.get(descriptor)?.displayName || descriptor || 'Unresolved identity'; }
-function principalLabel(principal) { return `${principal.isTeam?'[Team] ':principal.kind==='group'?'[Group] ':''}${principal.displayName}`; }
+function resolvePrincipalForDisplay(principal) {
+  if(!principal||principal.kind!=='unresolved')return principal;
+  const claim=/^Microsoft\.IdentityModel\.Claims\.ClaimsIdentity;[^\\]+\\([^\\]+@[^\\]+)$/.exec(principal.descriptor||'');
+  if(!claim)return principal;
+  const email=claim[1].toLowerCase();
+  const matches=[...model.principals.values()].filter(item=>item.kind==='user'&&
+    [item.mailAddress,item.principalName].some(value=>value?.toLowerCase()===email));
+  return matches.length===1?matches[0]:principal;
+}
+function principalLabel(principal) {
+  const resolved=resolvePrincipalForDisplay(principal);
+  return `${resolved?.isTeam?'[Team] ':resolved?.kind==='group'?'[Group] ':''}${resolved?.displayName||resolved?.descriptor||'Unresolved identity'}`;
+}
 function groupPickerLabel(group) {
   const projects=(group.scopeResourceIds||[]).map(id=>model.resources.get(id)?.name||id);
   const scope=projects.length?[...new Set(projects)].sort((a,b)=>a.localeCompare(b)).join(', '):snapshot.metadata.organization.name;
@@ -747,22 +923,47 @@ function selectResource(view,resource,row) {
   else renderResource(resource);
 }
 function renderResourceCard(container,resource) {
-  const project=resource.kind==='service'?model.resources.get(resource.parentId):resource;
-  const pairs=[['Name',resource.name],['Scope',resource.kind],['Project',resource.kind==='service'?project.name:null],['Visibility',project.visibility]];
+  const project=['service','git-repositories','repository'].includes(resource.kind)?model.resources.get(resource.projectId||resource.parentId):resource;
+  const pairs=[['Name',resource.name],['Scope',resource.kind==='git-repositories'?'All repositories':resource.kind],['Project',project!==resource?project?.name:null],['Visibility',project?.visibility],['Disabled',resource.kind==='repository'?String(resource.isDisabled??'Unknown'):null]];
   textCard(container,pairs.filter(pair=>pair[1]!=null));
 }
 function renderUserResource(resource) {
   const user=model.principals.get(selectedUser);
   const state=resourceState(resource,user);
   const container=$('#user-access'); container.replaceChildren();
+  $('#user-access-info').hidden=!AccessExplorerModel.isGit(resource);
   if(!user){container.textContent='Select a user.';return;}
+  if(AccessExplorerModel.isGit(resource)){
+    renderGitPermissions(container,user.descriptor,resource,$('#user-inherited').checked);
+    return;
+  }
   textCard(container,[['Level',resource.name],['Access',state.licenseUnverified && state.state==='Allowed'?'Allowed — license unverified':state.state],['Details',state.reason],['Access source',assignmentSourceNodes(state.assignments)]]);
+}
+function renderGitPermissions(container,descriptor,resource,includeInherited) {
+  const access=AccessExplorerModel.gitAccess(model,descriptor,resource.id,includeInherited),git=access.git;
+  if(model.snapshot.schemaVersion===2)container.append(make('p',{class:'small',text:'Git permissions were not collected in this export. Re-export to view them.'}));
+  const binding=git.bindings[0];
+  const inheritance=!binding?'Not collected':binding.aclStatus==='empty'?'No local ACL; inherits from Git parent':
+    binding.inheritPermissions===true?'On':binding.inheritPermissions===false?'Off':'Unverified';
+  const prerequisites=make('div');
+  textCard(prerequisites,[['Inheritance',inheritance],['Access',`${access.prerequisite.state}: ${access.prerequisite.reason}`],
+    ['License restriction',access.license.reason],['Repository status',resource.isDisabled===true?'Disabled':resource.kind==='repository'?resource.isDisabled===false?'Enabled':'Not returned':'All repositories scope']]);
+  container.append(prerequisites);
+  if(!git.actions.length)return;
+  const table=make('table'),head=make('thead'),body=make('tbody');
+  head.append(make('tr',{},...['Permission','Effective result','Origin'].map(text=>make('th',{text,'data-sort':text}))));
+  for(const action of git.actions){
+    const sources=action.sources.filter(source=>includeInherited||!source.isInherited);
+    const origins=[...new Set(sources.map(source=>source.isInherited?'Inherited scope':'Exact scope'))].join(', ')||'—';
+    body.append(make('tr',{},make('td',{text:action.name}),make('td',{class:`state ${action.outcome==='Allow'?'Allowed':action.outcome==='Deny'?'Denied':'Not-set'}`,text:action.outcome}),make('td',{text:origins})));
+  }
+  table.append(head,body);container.append(table);enableTableSorting(table);
 }
 function assignmentSources(assignments) {
   return [...new Set(assignments.map(item=>{
     const path=item.grantPath||[item.principalDescriptor];
     const source=path.length>1?path.map(displayName).join(' → '):item.grantType||'Direct';
-    return `${source}${item.groupName?' — '+item.groupName:''}${item.isInherited?' (project defaults)':''}`;
+    return `${source}${item.groupName?' — '+item.groupName:''}${item.namespaceId==='2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'?` (${item.token})`:item.isInherited?' (project defaults)':''}`;
   }))].join('; ')||'Not returned';
 }
 function principalPath(descriptors) {
@@ -784,7 +985,8 @@ function assignmentSourceNodes(assignments) {
     const path=item.grantPath||[item.principalDescriptor];
     fragment.append(path.length>1?principalPath(path):item.grantType||'Direct');
     if(item.groupName)fragment.append(' — ',principalSources(item.groupName));
-    if(item.isInherited)fragment.append(' (project defaults)');
+    if(item.namespaceId==='2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87')fragment.append(` (${item.token})`);
+    else if(item.isInherited)fragment.append(' (project defaults)');
   }
   if(!seen.size)fragment.append('Not returned');
   return fragment;
@@ -840,7 +1042,7 @@ function selectUser(descriptor) {
   else {selectedResource=null;$('#user-access').textContent='Select a resource.';}
 }
 function enableTableSorting(table,state={column:null,direction:'asc'}) {
-  const headers=[...table.querySelectorAll('th[data-sort]')],body=table.tBodies[0];
+  const headers=[...table.querySelectorAll(':scope > thead > tr > th[data-sort]')],body=table.tBodies[0];
   const update=()=>{
     for(const [index,header] of headers.entries()){
       const active=index===state.column;
@@ -873,20 +1075,34 @@ function renderResource(resource) {
   const container=$('#resource-access'); container.replaceChildren();
   const access=AccessExplorerModel.resourceAccess(model,resource.id,$('#resource-inherited').checked);
   const enriched=access.filter(item=>$('#resource-services').checked||!item.principal.descriptor.startsWith('svc.'));
+  const gitScope=AccessExplorerModel.isGit(resource);
+  if(gitScope){
+    container.append(make('p',{class:'small',text:'Git ACL Read and usable access are shown separately. Expand Permissions for each identity, including deny-only and configured-only rules. Group results are conditional on each member’s other groups and prerequisites.'}));
+    if(model.snapshot.schemaVersion===2)container.append(make('p',{class:'small',text:'Git permissions were not collected in this export. Re-export to view them.'}));
+  }
   if(resource.kind==='service')container.append(make('p',{class:'small',text:'Project access plus user license. Group members are evaluated individually.'}));
   if(!enriched.length) container.append(make('p',{class:'empty',text:access.length?'Only service-account access returned. Check Include service accounts to show it.':$('#resource-inherited').checked?'No configured access returned.':'No direct access returned at this level.'}));
   else {
     const table=make('table'),head=make('thead'),body=make('tbody');
     const columns=[['Principal','principal'],['Access','state'],['Source','source'],['License','license']];
+    if(gitScope)columns.push(['Permissions','permissions']);
     head.append(make('tr',{},...columns.map(([label,key])=>make('th',{text:label,'data-sort':key}))));
     const fill=items=>{
       body.replaceChildren(...items.map(item=>{
-        const row=make('tr'),principalButton=make('button',{class:'link-button',type:'button',text:principalLabel(item.principal)});
-        bindPrincipal(principalButton,item.principal);
-        principalButton.addEventListener('click',()=>{if(item.principal?.kind==='user'){selectUser(item.principal.descriptor);$('#tab-user').click();}else if(item.principal?.kind==='group'){selectGroup(item.principal.descriptor);$('#tab-groups').click();}openPrincipalNote(item.principal);});
-        const license=item.principal?.kind==='user'?item.principal.accessLevel?.licenseDisplayName:null;
-        const accessLabel=item.licenseUnverified?`${item.state} — license unverified`:item.state;
-        row.append(make('td',{},principalButton),make('td',{class:`state ${stateClass(item.state)}`,text:accessLabel,title:item.reason}),make('td',{},assignmentSourceNodes(item.assignments)),make('td',{text:license||(item.principal.kind==='group'?'Per member':'Unknown'),title:item.licenseUnverified?item.reason:''}));
+        const row=make('tr'),displayPrincipal=resolvePrincipalForDisplay(item.principal);
+        const principalButton=make('button',{class:'link-button',type:'button',text:principalLabel(displayPrincipal)});
+        bindPrincipal(principalButton,displayPrincipal);
+        principalButton.addEventListener('click',()=>{if(displayPrincipal?.kind==='user'){selectUser(displayPrincipal.descriptor);$('#tab-user').click();}else if(displayPrincipal?.kind==='group'){selectGroup(displayPrincipal.descriptor);$('#tab-groups').click();}openPrincipalNote(displayPrincipal);});
+        const license=displayPrincipal?.kind==='user'?displayPrincipal.accessLevel?.licenseDisplayName:null;
+        const accessLabel=gitScope?`ACL Read: ${item.git.actions.find(action=>action.key==='GenericRead')?.outcome||'Unverified'}; ${item.state}${item.licenseUnverified&&displayPrincipal?.kind==='user'?' — license unverified':''}`:
+          item.licenseUnverified?`${item.state} — license unverified`:item.state;
+        row.append(make('td',{},principalButton),make('td',{class:`state ${stateClass(item.state)}`,text:accessLabel,title:item.reason}),make('td',{},assignmentSourceNodes(item.assignments)),make('td',{text:license||(displayPrincipal?.kind==='group'?'Per member':'Unknown'),title:item.licenseUnverified?item.reason:''}));
+        if(gitScope){
+          const details=make('details'),content=make('div');
+          details.append(make('summary',{text:'Permissions'}),content);
+          details.addEventListener('toggle',()=>{if(details.open&&!content.childElementCount)renderGitPermissions(content,item.principal.descriptor,resource,$('#resource-inherited').checked);});
+          row.append(make('td',{},details));
+        }
         return row;
       }));
     };
@@ -997,6 +1213,13 @@ function renderGroup() {
     const button=make('button',{class:'link-button',type:'button',text:item.resource.name});
     button.addEventListener('click',()=>{$(`#resource-tree [data-resource="${CSS.escape(item.resource.id)}"]`)?.click();$('#tab-resource').click();});
     card.append(make('p',{},button,make('span',{class:'small'},' — ',assignmentSourceNodes(item.access.assignments))));
+  }
+  const gitAssignments=AccessExplorerModel.userAssignments(model,group.descriptor).filter(item=>AccessExplorerModel.isGit(item.resource));
+  if(gitAssignments.length)card.append(make('h3',{text:'Git configured permissions'}));
+  for(const item of gitAssignments){
+    const button=make('button',{class:'link-button',type:'button',text:item.resource.name});
+    button.addEventListener('click',()=>{$(`#resource-tree [data-resource="${CSS.escape(item.resource.id)}"]`)?.click();$('#tab-resource').click();});
+    card.append(make('p',{},button,` — ${item.actions.map(action=>`${action.name}: ${action.outcome}`).join('; ')}`,assignmentSourceNodes([item])));
   }
   const list=make('ul');
   const directGroups=AccessExplorerModel.groupMembers(model,group.descriptor).filter(item=>item.principal?.kind==='group').map(item=>({...item,path:[group.descriptor,item.descriptor],direct:true}));
@@ -1127,14 +1350,14 @@ $('#theme-toggle').addEventListener('change', e => {
 try { if (localStorage.getItem('ado-access-theme') === 'light') setTheme(true); } catch { storageWarning('Theme preference could not be read from browser storage.'); }
 $$('[data-help]').forEach(button=>button.addEventListener('click',()=>{
   const help={
-    user:{title:'Per user access',description:'See where a selected user has access. Select a resource to view access details and sources.',fields:[
+    user:{title:'Per user access',description:'See where a selected user has access. Select Repos (All repositories) or a repository to inspect each Git permission and its sources.',fields:[
       'Search users: find and select a user by name or principal name.',
       'Find resource: highlight matching resource names by typing at least four characters.',
-      'Include inherited: include access inherited from a parent scope.',
+      'Include inherited: show parent-scope access and sources; Git effective permissions remain unchanged.',
       'Include service accounts: include service identities in the user dropdown.']},
-    resource:{title:'Per resource access',description:'See which users and groups have access to a selected resource.',fields:[
+    resource:{title:'Per resource access',description:'See which users and groups have access to a selected resource. Expand a principal’s Git permissions to inspect Allow, Deny and Not set.',fields:[
       'Find resource: highlight matching resource names by typing at least four characters.',
-      'Include inherited: include access inherited from a parent scope.',
+      'Include inherited: show parent-scope access and sources; Git effective permissions remain unchanged.',
       'Include service accounts: show service identities in the Access list.']},
     details:{title:'Per user details',description:'View a user’s identity, license, memberships and configured assignments. Expand a panel to see its rows.',fields:[
       'Search users: find and select a user by name or principal name.',

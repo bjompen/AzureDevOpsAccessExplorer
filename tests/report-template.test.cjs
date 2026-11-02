@@ -23,10 +23,14 @@ test('offline builder needs only the template and snapshot, not a separate model
 test('builds an offline, syntactically valid four-view report from the normalized demo snapshot', () => {
   const snapshot = JSON.parse(gunzipSync(compressedSnapshot).toString('utf8'));
   const html = template.replace('__SNAPSHOT_BASE64__', compressedSnapshot.toString('base64'));
+  const generated=fs.readdirSync(path.join(root,'Demo')).filter(name=>/^AzureDevOpsAccess_.*\.html$/.test(name)).sort().at(-1);
+  assert.ok(generated,'demo contains a prebuilt report');
+  assert.equal(fs.readFileSync(path.join(root,'Demo',generated),'utf8'),html,'persisted demo exactly matches template and embedded gzip snapshot');
 
-  assert.equal(snapshot.schemaVersion, 2);
-  assert.equal(snapshot.metadata.scope, 'organization-project');
-  assert.deepEqual(snapshot.resources.map(item => item.kind).sort(), ['organization', 'project', 'project']);
+  assert.equal(snapshot.schemaVersion, 3);
+  assert.equal(snapshot.metadata.scope, 'organization-project-repository');
+  assert.equal(snapshot.resources.filter(item=>item.kind==='repository').length,4);
+  assert.equal(snapshot.resources.filter(item=>item.kind==='git-repositories').length,2);
   assert.ok(snapshot.assignments.every(item => snapshot.resources.some(resource => resource.id === item.resourceId)));
   for (const collection of ['principals', 'memberships', 'resources', 'securityNamespaces', 'securityBindings', 'assignments', 'coverage']) {
     assert.ok(Array.isArray(snapshot[collection]), `snapshot.${collection} is an array`);
@@ -153,12 +157,30 @@ test('resource service filter defaults off and affects only Access rows while pr
   assert.doesNotMatch(listener,/refreshResourceHighlights|selectUser|details-services|user-services/);
 });
 test('per-user resource Access box omits duplicate license fields but keeps outcome explanation',()=>{
-  const rendering=template.slice(template.indexOf('function renderUserResource('),template.indexOf('function assignmentSources('));
+  const rendering=template.slice(template.indexOf('function renderUserResource('),template.indexOf('function renderGitPermissions('));
   assert.doesNotMatch(rendering,/\['License|state\.license\.label|licensingSource|accessLevel/);
   assert.match(rendering,/\['Details',state\.reason\]/);
   assert.match(rendering,/Allowed — license unverified/);
   assert.match(template,/\['License',user\.accessLevel\?\.licenseDisplayName\]/);
   assert.match(template,/\['License','license'\]/);
+});
+test('Git permission display omits uncertainty paragraphs and path detail while retaining effective results and origins',()=>{
+  const rendering=template.slice(template.indexOf('function renderGitPermissions('),template.indexOf('function assignmentSources('));
+  assert.doesNotMatch(rendering,/ACL-derived effective results|Include inherited filters source evidence|class:'notice'|Granted\/denied through|principalPath\(/);
+  assert.match(rendering,/\['Permission','Effective result','Origin'\]/);
+  assert.match(rendering,/const origins=/);
+  assert.match(rendering,/action\.outcome/);
+  assert.match(template,/grantPath/);
+  assert.match(template,/\['Access',`\$\{access\.prerequisite\.state\}:/);
+  assert.match(template,/title="Effective access depends on inheritance\." aria-label="Effective access depends on inheritance\."/);
+  assert.match(template,/user-access-info'\)\.hidden=!AccessExplorerModel\.isGit\(resource\)/);
+});
+test('resource access display resolves exact claims-identity email aliases without changing ACL identity',()=>{
+  assert.match(template,/function resolvePrincipalForDisplay\(principal\)/);
+  assert.match(template,/item\.kind==='user'&&\s*\[item\.mailAddress,item\.principalName\]\.some\(value=>value\?\.toLowerCase\(\)===email\)/);
+  assert.match(template,/matches\.length===1\?matches\[0\]:principal/);
+  assert.match(template,/text:principalLabel\(displayPrincipal\)/);
+  assert.match(template,/renderGitPermissions\(content,item\.principal\.descriptor/);
 });
 test('team and group summaries omit license fields while user license displays remain',()=>{
   const groupRendering=template.slice(template.indexOf('function renderGroup()'),template.indexOf('function openPrincipalNote('));
